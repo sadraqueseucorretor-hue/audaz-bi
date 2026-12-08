@@ -161,6 +161,7 @@
         function orgEsc(v) { return String(v || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
         function orgId() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `org-${Date.now()}-${Math.random().toString(36).slice(2)}`; }
         function saveOrganograma() {
+            if (typeof invalidarEquipeCorretor === 'function') invalidarEquipeCorretor();
             saveLocalSetting(`${appId}-organograma`, JSON.stringify(organograma));
             pushCloudSettings();
             const label = document.getElementById('organogramaSyncLabel');
@@ -354,9 +355,17 @@
             while (changed) { changed = false; organograma.forEach(n => { if (found.has(n.parentId) && !found.has(n.id)) { found.add(n.id); changed = true; } }); }
             return found;
         }
+        const memoPersonKey = new Map();
         function orgPersonKey(name) {
-            const base = parseNomeCargo(String(name || '')).nome.trim().replace(/\s+/g, ' ');
-            return stripDiacritics(base).toLocaleLowerCase();
+            const k = String(name || '');
+            let v = memoPersonKey.get(k);
+            if (v === undefined) {
+                const base = parseNomeCargo(k).nome.trim().replace(/\s+/g, ' ');
+                v = stripDiacritics(base).toLocaleLowerCase();
+                if (memoPersonKey.size > 20000) memoPersonKey.clear();
+                memoPersonKey.set(k, v);
+            }
+            return v;
         }
         function findCorretorFoto(nome) {
             if (corretorFotos[nome]) return corretorFotos[nome];
