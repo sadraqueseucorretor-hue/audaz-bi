@@ -118,7 +118,27 @@
             });
             return rows;
         }
+        // Memo por nome: chamado milhares de vezes por atualização. A assinatura do organograma
+        // (vínculos, papéis, equipes) + a base invalidam o cache sempre que algo muda.
+        // A assinatura é conferida uma vez por ciclo (zera no fim da tarefa atual) e também quando
+        // o organograma é salvo (invalidarEquipeCorretor em saveOrganograma).
+        let memoEquipeCorretor = { sig: '', map: new Map() };
+        let memoEquipeConferido = false;
+        function invalidarEquipeCorretor() { memoEquipeConferido = false; memoEquipeCorretor = { sig: '', map: new Map() }; }
         function getRankingTeamForBroker(name) {
+            if (!memoEquipeConferido || memoEquipeCorretor.org !== organograma || memoEquipeCorretor.base !== dataset) {
+                const sig = organograma.map(n => `${n.id}|${n.name}|${n.role}|${n.parentId}|${n.equipe || ''}|${n.equipePlanilha || ''}`).join('~')
+                    + '#' + (dataset ? dataset.length : 0);
+                if (memoEquipeCorretor.sig !== sig || memoEquipeCorretor.org !== organograma || memoEquipeCorretor.base !== dataset)
+                    memoEquipeCorretor = { sig, org: organograma, base: dataset, map: new Map() };
+                memoEquipeConferido = true;
+                setTimeout(() => { memoEquipeConferido = false; }, 0);
+            }
+            const k = String(name || '');
+            if (!memoEquipeCorretor.map.has(k)) memoEquipeCorretor.map.set(k, calcEquipeCorretor(name));
+            return memoEquipeCorretor.map.get(k);
+        }
+        function calcEquipeCorretor(name) {
             const managerNode = organograma.find(n => n.role === 'Gerente' && orgPersonKey(n.name) === orgPersonKey(name));
             if (managerNode) return canonicalRankingTeamName(managerNode.equipe || managerNode.name);
             const member = organograma.find(n => ['Corretor','Captador','Estagiário'].includes(n.role) && orgPersonKey(n.name) === orgPersonKey(name));
@@ -1563,13 +1583,23 @@
 
         // A agenda separa o dia em que o compromisso foi cadastrado do dia da visita marcada.
         // Se a planilha trouxer uma coluna específica para visita realizada, ela tem prioridade.
+        // Cache por linha: a função é chamada centenas de milhares de vezes por atualização da tela
+        // e normalizar as colunas a cada chamada deixava o BI lento. As datas de uma linha não mudam
+        // (reimportar cria objetos novos), então guardar o resultado por linha é seguro.
+        const cacheDataAgenda = new WeakMap();
         function agendaDateForMetric(row, metric = 'agendamentos') {
-            const normalized = Object.fromEntries(Object.entries(row || {}).map(([key, value]) => [stripDiacritics(key).toLowerCase().replace(/[^a-z0-9]/g, ''), value]));
+            if (!row || typeof row !== 'object') return null;
+            let c = cacheDataAgenda.get(row);
+            if (c && metric in c) return c[metric];
+            const normalized = Object.fromEntries(Object.entries(row).map(([key, value]) => [stripDiacritics(key).toLowerCase().replace(/[^a-z0-9]/g, ''), value]));
             const keys = metric === 'compareceu'
                 ? ['datadavisita','datavisita','datacompareceu','datacomparecimento','datarealizacaovisita','datarealizadavisita','data']
                 : ['datadecadastro','datacadastro','dataemquefoiagendado','dataagendamento','dataagendada','data'];
-            for (const key of keys) if (normalized[key]) return normalized[key];
-            return null;
+            let val = null;
+            for (const key of keys) if (normalized[key]) { val = normalized[key]; break; }
+            if (!c) { c = {}; cacheDataAgenda.set(row, c); }
+            c[metric] = val;
+            return val;
         }
         // Mês/ano derivado da data própria da etapa da agenda — agendamentos pela data de cadastro,
         // visitas pela data em que compareceu. Mantém compatibilidade se a origem só tiver "Data".
@@ -1601,7 +1631,21 @@
         // parte. Reaproveitada tanto por getJanelaMesComercial() (Funil/Ritmo do Mês) quanto por
         // agendaMatchesRef() — pra a CONTAGEM nunca discordar do INTERVALO mostrado na tela (antes,
         // a contagem usava o mês do calendário inteiro enquanto a tela já mostrava a janela real).
+        // Memo da janela: sem mês cadastrado o cálculo varre a agenda inteira, e ele é pedido uma vez
+        // por linha — isso deixava cada filtro com segundos de travamento. Invalida quando muda a
+        // base filtrada ou o cadastro de Meses Comerciais.
+        let janelaAgendaMemo = { base: null, meses: '', map: new Map() };
         function resolveJanelaAgendaMes(mesNome, ano, metric = 'agendamentos') {
+            const mesesSig = JSON.stringify(mesesComerciais);
+            if (janelaAgendaMemo.base !== filteredAgendaDataset || janelaAgendaMemo.meses !== mesesSig || janelaAgendaMemo.len !== (filteredAgendaDataset || []).length) {
+                janelaAgendaMemo = { base: filteredAgendaDataset, meses: mesesSig, len: (filteredAgendaDataset || []).length, map: new Map() };
+            }
+            const memoKey = `${mesNome}|${ano}|${metric}`;
+            if (!janelaAgendaMemo.map.has(memoKey)) janelaAgendaMemo.map.set(memoKey, calcJanelaAgendaMes(mesNome, ano, metric));
+            const j = janelaAgendaMemo.map.get(memoKey);
+            return { inicioReal: new Date(j.inicioReal), fimEstimado: new Date(j.fimEstimado), diasNoMes: j.diasNoMes };
+        }
+        function calcJanelaAgendaMes(mesNome, ano, metric) {
             const monthIdx = MESES_IDX[mesNome];
             const configMes = getMesComercialConfig(mesNome, ano);
             if (configMes) {
@@ -1715,8 +1759,18 @@
 
         // Remove acentos pra comparar nomes ("Eduardo Prudencio" vs "Eduardo Prudêncio")
         // sem diferenciar grafia com/sem diacrítico.
+        // Função pura chamada milhões de vezes por atualização (nomes de corretor/equipe se repetem):
+        // memo simples, zerado se crescer demais.
+        const memoSemAcento = new Map();
         function stripDiacritics(str) {
-            return String(str).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            const k = String(str);
+            let v = memoSemAcento.get(k);
+            if (v === undefined) {
+                v = k.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                if (memoSemAcento.size > 20000) memoSemAcento.clear();
+                memoSemAcento.set(k, v);
+            }
+            return v;
         }
 
         // "Nome - Cargo" (ex.: "Sadraque Ribeiro - Acesso Gerente") vira nome + badge de cargo.
