@@ -1573,10 +1573,27 @@
         }
         // Mês/ano derivado da data própria da etapa da agenda — agendamentos pela data de cadastro,
         // visitas pela data em que compareceu. Mantém compatibilidade se a origem só tiver "Data".
+        // A data manda pelo período cadastrado em "Meses Comerciais" (ex.: 08/11 cai em Outubro se
+        // Outubro vai de 05/10 a 09/11); só sem período cadastrado cai no mês do calendário.
+        function mesComercialDaDataAgenda(d) {
+            const dia = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+            const cfg = mesesComerciais.find(m => dia >= new Date(m.inicio + 'T00:00:00') && dia <= new Date(m.fim + 'T00:00:00'));
+            return cfg ? { nome: normalizeMes(cfg.nome), ano: cfg.ano } : null;
+        }
         function agendaMesStr(row, metric = (isCompareceu(row) ? 'compareceu' : 'agendamentos')) {
             const d = parseDate(agendaDateForMetric(row, metric));
             if (!d) return null;
-            return `${getMesName(d.getMonth() + 1)}/${d.getFullYear()}`;
+            const cfg = mesComercialDaDataAgenda(d);
+            if (cfg) return `${getMesName(MESES_IDX[cfg.nome] + 1)}/${cfg.ano}`;
+            // Fora de qualquer período: se o mês do calendário está cadastrado e a data fica antes
+            // do início dele (ex.: 03/07 com Julho começando em 06/07), pertence ao mês anterior;
+            // se fica depois do fim, ao seguinte.
+            let idx = d.getMonth(), ano = d.getFullYear();
+            const cal = getMesComercialConfig(getMesName(idx + 1), ano);
+            const dia = new Date(ano, idx, d.getDate());
+            if (cal && dia < new Date(cal.inicio + 'T00:00:00')) { idx--; if (idx < 0) { idx = 11; ano--; } }
+            else if (cal && dia > new Date(cal.fim + 'T00:00:00')) { idx++; if (idx > 11) { idx = 0; ano++; } }
+            return `${getMesName(idx + 1)}/${ano}`;
         }
         // Resolve a janela REAL (início/fim) de um mês comercial X/ano pra Agenda de Visitas —
         // config manual do painel "Meses Comerciais" quando existir, senão a mesma inferência por
@@ -1604,9 +1621,23 @@
             inicioMinPermitido.setDate(inicioMinPermitido.getDate() - 10);
             if (inicioReal < inicioMinPermitido) inicioReal = new Date(inicioMinPermitido);
             inicioReal.setHours(0, 0, 0, 0);
-            const fimEstimado = new Date(inicioReal);
+            // Mês sem período cadastrado nunca invade um mês cadastrado: começa no dia seguinte
+            // ao fim do mês comercial anterior (ex.: Novembro até 07/12 → Dezembro a partir de 08/12).
+            mesesComerciais.forEach(m => {
+                const ini = new Date(m.inicio + 'T00:00:00'), fim = new Date(m.fim + 'T00:00:00');
+                if (ini <= inicioReal && fim >= inicioReal) { inicioReal = new Date(fim); inicioReal.setDate(inicioReal.getDate() + 1); }
+            });
+            let fimEstimado = new Date(inicioReal);
             fimEstimado.setDate(fimEstimado.getDate() + diasNoMesCalendario - 1);
-            return { inicioReal, fimEstimado, diasNoMes: diasNoMesCalendario };
+            // ...e termina na véspera do próximo mês cadastrado: não invade, nem deixa buraco de
+            // até 10 dias (ex.: Junho vai até 05/07 quando Julho começa em 06/07).
+            mesesComerciais.forEach(m => {
+                const ini = new Date(m.inicio + 'T00:00:00');
+                const limite = new Date(fimEstimado); limite.setDate(limite.getDate() + 11);
+                if (ini > inicioReal && ini <= limite) { fimEstimado = new Date(ini); fimEstimado.setDate(fimEstimado.getDate() - 1); }
+            });
+            const diasNoMes = Math.max(1, Math.round((fimEstimado - inicioReal) / 86400000) + 1);
+            return { inicioReal, fimEstimado, diasNoMes };
         }
 
         // Confere Hoje/Semana/Mês/Ano (+ multi-seleção de Mês Comercial e pills de Semana) pela
