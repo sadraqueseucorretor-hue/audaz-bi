@@ -2494,6 +2494,12 @@
         }
         function applyProspeccaoLeadsDvOn(texto) {
             const leads = parseLeadsDvOnTexto(texto);
+            if (!leads.length && String(texto || '').replace(/\s/g, '').length < 50) {
+                // PDF "foto": salvo pelo botão PDF do Mac (Quartz) em vez do destino "Salvar como PDF"
+                // do Chrome — vira imagem, sem texto pra ler.
+                showToast('Esse PDF é só imagem (sem texto). No DV On, aperte Ctrl/Cmd+P e escolha o destino "Salvar como PDF" do Chrome — não use o botão "PDF" do Mac.', true);
+                return false;
+            }
             if (!leads.length) {
                 showToast('Não encontrei leads nesse PDF — é o relatório "Print_leads" do DV On?', true);
                 return false;
