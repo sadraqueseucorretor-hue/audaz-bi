@@ -2602,6 +2602,40 @@
             });
         }
 
+        // Faixa de resumo no topo do Painel (14/12/2026): responde "estou batendo a meta?" sem rolar —
+        // VGV e Vendas do mês contra a meta, dia do mês comercial, ritmo (real ÷ ideal de hoje, por
+        // dia útil, igual ao Funil/Alertas) e quantos alertas há. Clique leva à aba correspondente.
+        function renderResumoPainel(nAlertas) {
+            const el = document.getElementById('painelResumo');
+            if (!el) return;
+            const jan = getJanelaMesComercial('vendas');
+            const fracUtil = jan && jan.diasUteisNoMes > 0 ? Math.min(1, jan.diaUtilHoje / jan.diasUteisNoMes) : null;
+            const mesFechado = !!getReferenceMesComercial();
+            const item = (rotulo, valor, extra, aba) => `<button type="button" onclick="painelIrPara('${aba}')" class="painel-resumo-item text-left hover:opacity-80 transition"><span class="painel-resumo-rotulo">${rotulo}</span><span class="text-sm font-extrabold text-slate-100 leading-tight">${valor}</span>${extra ? `<span class="text-[10px] leading-tight">${extra}</span>` : ''}</button>`;
+            const status = (real, meta) => {
+                if (!meta) return '<span class="text-slate-500">sem meta</span>';
+                const pct = real / meta;
+                if (pct >= 1) return `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-circle-check"></i> meta batida · ${Math.round(pct * 100)}%</span>`;
+                if (mesFechado || fracUtil === null) return `<span class="text-slate-400 font-bold">${Math.round(pct * 100)}% da meta</span>`;
+                return pct >= fracUtil * 0.95
+                    ? `<span class="text-brand-400 font-bold"><i class="fa-solid fa-arrow-trend-up"></i> no ritmo · ${Math.round(pct * 100)}%</span>`
+                    : `<span class="text-amber-400 font-bold"><i class="fa-solid fa-triangle-exclamation"></i> atrasado · ${Math.round(pct * 100)}%</span>`;
+            };
+            const metaVgv = getDashboardMeta('vgv', 'Mes', metasMensais.vgv || 0);
+            const metaVendas = getDashboardMeta('vendas', 'Mes', metasMensais.vendas || 0);
+            const vgv = kpiValues.vgv || 0, vendas = kpiValues.sales || 0;
+            const barra = (real, meta) => meta ? `<span class="block w-24 h-1 mt-1 rounded-full bg-slate-800 overflow-hidden"><span class="block h-full ${real >= meta ? 'bg-emerald-400' : 'bg-brand-500'}" style="width:${Math.min(100, real / meta * 100)}%"></span></span>` : '';
+            const sep = '<span class="w-px self-stretch bg-slate-800 hidden sm:block"></span>';
+            el.innerHTML = [
+                item('<i class="fa-solid fa-coins text-indigo-400 mr-1"></i>VGV do mês', `${formatCurrency(vgv)}${metaVgv ? ` <span class="text-[10px] font-bold text-slate-500">/ ${formatCurrency(metaVgv)}</span>` : ''}`, status(vgv, metaVgv) + barra(vgv, metaVgv), 'grupoResultado'),
+                item('<i class="fa-solid fa-house-circle-check text-brand-400 mr-1"></i>Vendas', `${vendas}${metaVendas ? ` <span class="text-[10px] font-bold text-slate-500">/ ${metaVendas}</span>` : ''}`, status(vendas, metaVendas) + barra(vendas, metaVendas), 'grupoResultado'),
+                jan ? item('<i class="fa-solid fa-calendar-days text-slate-400 mr-1"></i>Mês comercial', `${jan.mesNome}/${jan.ano}`, mesFechado ? '<span class="text-slate-500">mês fechado</span>' : `<span class="text-slate-400">dia ${jan.diaHoje} de ${jan.diasNoMes}${fracUtil !== null ? ` · ${Math.round(fracUtil * 100)}% dos dias úteis` : ''}</span>`, 'grupoRitmo') : '',
+                item('<i class="fa-solid fa-bell text-rose-400 mr-1"></i>Alertas', nAlertas ? `${nAlertas}` : '0', nAlertas ? '<span class="text-rose-300">ver o que precisa de atenção</span>' : '<span class="text-emerald-400">tudo em dia</span>', 'grupoAlertas')
+            ].filter(Boolean).join(sep);
+            const badge = document.getElementById('painelAlertasBadge');
+            if (badge) { badge.textContent = nAlertas || ''; badge.classList.toggle('hidden', !nAlertas); }
+        }
+
         function renderAlerts(refDate) {
             const alertsGrid = document.getElementById('alertsGrid');
             alertsGrid.innerHTML = '';
@@ -2699,6 +2733,7 @@
                 action: 'Cadastrar período'
             });
 
+            try { renderResumoPainel(alerts.filter(a => a.type !== 'success').length); } catch (e) { console.warn('Resumo do painel:', e); }
             alerts.forEach(alert => {
                 let borderTheme = "border-slate-800 bg-slate-900/20";
                 if (alert.type === 'danger') borderTheme = "border-rose-500/20 bg-rose-500/5";
