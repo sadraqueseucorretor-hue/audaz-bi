@@ -3184,34 +3184,40 @@
         }
 
         // ===== NAVEGADOR DO PAINEL (barra fixa com os 5 grupos) =====
-        function painelIrPara(gid) {
-            const el = document.getElementById(gid);
-            if (!el) return;
-            if (activeView !== 'dashboard') switchView('dashboard');
-            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-        // Destaca no navegador o grupo que está na tela (IntersectionObserver, barato).
-        let painelNavObserver = null;
-        function instalarNavegadorPainel() {
-            if (painelNavObserver || !('IntersectionObserver' in window)) return;
-            const btns = [...document.querySelectorAll('.painel-nav-btn')];
-            const marcar = gid => btns.forEach(b => {
-                const on = b.dataset.grupo === gid;
-                b.classList.toggle('bg-slate-800', on);
-                b.classList.toggle('text-white', on);
-                b.classList.toggle('border-slate-700', on);
+        // Painel em ABAS (14/12/2026): o botão mostra só aquele grupo (antes rolava até ele numa
+        // página de ~13 mil px). A aba escolhida fica salva neste navegador.
+        const PAINEL_ABAS = ['grupoResultado', 'grupoRitmo', 'grupoEquipe', 'grupoHistorico', 'grupoAlertas'];
+        let painelAba = (() => { try { const v = localStorage.getItem(`${appId}-painel-aba`); return PAINEL_ABAS.includes(v) ? v : 'grupoResultado'; } catch (e) { return 'grupoResultado'; } })();
+        function aplicarAbaPainel() {
+            PAINEL_ABAS.forEach(g => { const el = document.getElementById(g); if (el) el.classList.toggle('painel-aba-oculta', g !== painelAba); });
+            document.querySelectorAll('.painel-nav-btn').forEach(b => {
+                const on = b.dataset.grupo === painelAba;
+                b.classList.toggle('painel-aba-ativa', on);
+                b.setAttribute('aria-selected', on ? 'true' : 'false');
             });
-            const visiveis = new Map();
-            painelNavObserver = new IntersectionObserver(entries => {
-                entries.forEach(e => { if (e.isIntersecting) visiveis.set(e.target.id, e.boundingClientRect.top); else visiveis.delete(e.target.id); });
-                if (!visiveis.size) return;
-                // o grupo mais perto do topo da janela é o "atual"
-                const atual = [...visiveis.entries()].sort((a, b) => Math.abs(a[1]) - Math.abs(b[1]))[0][0];
-                marcar(atual);
-            }, { rootMargin: '-15% 0px -70% 0px', threshold: 0 });
-            document.querySelectorAll('.painel-grupo').forEach(g => painelNavObserver.observe(g));
-            marcar('grupoResultado');
+            // Gráficos criados com a aba escondida nascem com largura 0: avisa pra se redimensionarem.
+            requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
         }
+        function painelIrPara(gid) {
+            if (!PAINEL_ABAS.includes(gid)) return;
+            painelAba = gid;
+            saveLocalSetting(`${appId}-painel-aba`, gid);
+            if (activeView !== 'dashboard') switchView('dashboard');
+            aplicarAbaPainel();
+            const nav = document.getElementById('painelNav');
+            if (nav && nav.getBoundingClientRect().top < 0) document.getElementById('dashboardView').scrollIntoView({ block: 'start' });
+        }
+        // Algum atalho do BI rola até um bloco que está numa aba escondida (ex.: um link pro Ritmo
+        // do Mês): abre a aba dele antes, senão o scroll não acharia nada.
+        (function () {
+            const original = Element.prototype.scrollIntoView;
+            Element.prototype.scrollIntoView = function () {
+                const grupo = this.closest && this.closest('.painel-grupo.painel-aba-oculta');
+                if (grupo && grupo.id) { painelAba = grupo.id; aplicarAbaPainel(); }
+                return original.apply(this, arguments);
+            };
+        })();
+        function instalarNavegadorPainel() { aplicarAbaPainel(); }
 
         // Com 1 equipe só, "Ranking Geral de Equipes" (1 linha) e o donut "Desempenho por Equipe"
         // (100% de uma fatia) não informam nada — somem sozinhos. Voltam se surgir uma 2ª equipe.
