@@ -390,6 +390,18 @@
             });
         }
 
+        // Mesmo detalhamento no modo Equipes dos Rankings Rápidos: clientes de todos os corretores
+        // da equipe (cache "<card>|equipe", montado em drawQuickRankings ao agrupar por equipe).
+        function openQuickRankingTeamDetail(cardKey, equipe, cardTitle) {
+            const rows = ((quickRankingRowsCache[cardKey + '|equipe'] || {})[equipe]) || [];
+            showDetailModal({
+                label1: 'Equipe', label2: 'Período',
+                nome: `Equipe ${equipe}`, dataStr: cardTitle || cardKey,
+                rows, showCorretor: true,
+                totalLabel: `${rows.length} ${rows.length === 1 ? 'cliente' : 'clientes'}`
+            });
+        }
+
         function drawTables() {
             const searchCorretorTerm = document.getElementById('searchCorretor').value.toLowerCase();
             const searchEquipeTerm = document.getElementById('searchEquipe').value.toLowerCase();
