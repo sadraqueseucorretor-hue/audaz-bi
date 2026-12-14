@@ -380,6 +380,14 @@
                         if (selectedTeam && rankingTeamKey(team) !== rankingTeamKey(selectedTeam)) return;
                         grouped[team].count += value.count;
                         grouped[team].vgv += value.vgv;
+                        // Clientes da equipe = soma dos clientes dos corretores dela (mesmo critério
+                        // da contagem), numa chave própria pra não misturar com o modo Corretores.
+                        const doCorretor = (quickRankingRowsCache[card.key] || {})[broker] || [];
+                        if (doCorretor.length) {
+                            const ck = card.key + '|equipe';
+                            if (!quickRankingRowsCache[ck]) quickRankingRowsCache[ck] = {};
+                            (quickRankingRowsCache[ck][team] = quickRankingRowsCache[ck][team] || []).push(...doCorretor);
+                        }
                     });
                     card.map = grouped;
                 });
@@ -482,7 +490,8 @@
                         const faltaEquipe = metaEquipe > 0 ? Math.max(0, metaEquipe - r.count) : null;
                         const pctEquipe = metaEquipe > 0 ? Math.min(100, Math.round((r.count / metaEquipe) * 100)) : null;
                         const progressoEquipe = pctEquipe === null ? '<span class="text-[10px] text-slate-600">sem meta</span>' : `<div class="flex items-center gap-1"><div class="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden min-w-[20px]"><div class="h-full bg-gradient-to-r ${stageColor.progress}" style="width:${pctEquipe}%"></div></div><span class="text-[10px] font-bold ${stageColor.text} w-8 text-right">${pctEquipe}%</span></div>`;
-                        return `<tr class="border-b border-slate-800/60 hover:bg-slate-800/30 transition ${r.count === 0 ? 'opacity-60' : ''}"><td class="py-1.5 pl-2 font-extrabold ${r.count > 0 && i === 0 ? 'text-amber-400' : 'text-slate-500'} text-[11px] align-middle">${i+1}º</td><td class="py-1.5 pr-2"><div class="flex items-center gap-2 min-w-0"><span class="h-6 w-6 shrink-0 rounded-full bg-indigo-500/15 text-indigo-300 flex items-center justify-center"><i class="fa-solid fa-people-group text-[10px]"></i></span><span class="text-xs font-semibold ${r.count ? 'text-slate-100' : 'text-slate-400'} truncate">${orgEsc(r.nome)}</span></div></td><td class="py-1.5 text-center text-xs font-extrabold ${stageColor.text} align-middle">${r.count}</td><td class="py-1.5 text-center text-xs text-slate-300">${metaEquipe || '–'}</td><td class="py-1.5 text-center text-xs font-semibold text-amber-400">${faltaEquipe === null ? '–' : faltaEquipe}</td><td class="py-1.5 pr-3 min-w-[90px]">${progressoEquipe}</td>${card.vgv ? `<td class="py-1.5 pr-2 text-right text-[10px] font-semibold text-indigo-300 whitespace-nowrap align-middle">${fmtInt(r.vgv)}</td>` : ''}</tr>`;
+                        const abrirEq = r.count > 0 ? ` onclick="openQuickRankingTeamDetail('${card.key}', '${r.nome.replace(/'/g, "\\'")}', '${card.title.replace(/'/g, "\\'")}')" title="Ver clientes da equipe ${orgEsc(r.nome)}"` : '';
+                        return `<tr${abrirEq} class="border-b border-slate-800/60 hover:bg-slate-800/30 transition ${r.count > 0 ? 'cursor-pointer' : 'opacity-60'}"><td class="py-1.5 pl-2 font-extrabold ${r.count > 0 && i === 0 ? 'text-amber-400' : 'text-slate-500'} text-[11px] align-middle">${i+1}º</td><td class="py-1.5 pr-2"><div class="flex items-center gap-2 min-w-0"><span class="h-6 w-6 shrink-0 rounded-full bg-indigo-500/15 text-indigo-300 flex items-center justify-center"><i class="fa-solid fa-people-group text-[10px]"></i></span><span class="text-xs font-semibold ${r.count ? 'text-slate-100' : 'text-slate-400'} truncate">${orgEsc(r.nome)}</span></div></td><td class="py-1.5 text-center text-xs font-extrabold ${stageColor.text} align-middle${r.count > 0 ? ' underline decoration-dotted underline-offset-2' : ''}">${r.count}</td><td class="py-1.5 text-center text-xs text-slate-300">${metaEquipe || '–'}</td><td class="py-1.5 text-center text-xs font-semibold text-amber-400">${faltaEquipe === null ? '–' : faltaEquipe}</td><td class="py-1.5 pr-3 min-w-[90px]">${progressoEquipe}</td>${card.vgv ? `<td class="py-1.5 pr-2 text-right text-[10px] font-semibold text-indigo-300 whitespace-nowrap align-middle">${fmtInt(r.vgv)}</td>` : ''}</tr>`;
                     }).join('');
                 } else {
                     bodyRows = list.map((r, i) => {
