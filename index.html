@@ -1923,6 +1923,12 @@
             <button onclick="document.getElementById('prospeccaoFileInput').click()" class="w-full mb-3 py-2.5 px-4 bg-pink-600 hover:bg-pink-500 active:bg-pink-700 text-white text-xs font-bold rounded-lg shadow-lg shadow-pink-500/20 transition flex items-center justify-center gap-2">
                 <i class="fa-solid fa-file-arrow-up"></i> Anexar Excel (Salesforce / C2S) ou PDF (DV On)
             </button>
+            <details id="dvonColarBox" class="mb-3 rounded-lg border border-emerald-700/40 bg-emerald-500/5 p-2.5">
+                <summary class="cursor-pointer text-[11px] font-bold text-emerald-300"><i class="fa-solid fa-paste mr-1"></i> Ou cole a lista do DV On (sem PDF)</summary>
+                <p class="mt-2 text-[10px] text-slate-400">No Lead Manager do DV On, selecione as linhas da tabela, copie (Cmd+C) e cole aqui.</p>
+                <textarea id="dvonColarTexto" rows="5" class="mt-2 w-full rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-200 p-2 font-mono" placeholder="22.587  Em Atendimento  Cliente  5588...  Corretor  Fila ...  13/12/2026, 23:09"></textarea>
+                <button onclick="importarDvOnColado()" class="mt-2 w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg transition"><i class="fa-solid fa-file-import mr-1"></i> Importar leads colados</button>
+            </details>
             <div id="prospeccaoContatosStatus" class="mb-4 rounded-lg border border-slate-700 bg-slate-950/60 p-2.5 text-[11px] text-slate-400"><i class="fa-solid fa-lock mr-1"></i> Telefone e e-mail dos leads: entre como diretor pra sincronizar.</div>
             <div id="prospeccaoNuvemStatus" class="hidden mb-4 rounded-lg border p-2.5 text-[11px] leading-relaxed"></div>
             <div id="prospeccaoImportResumo" class="hidden mb-4 bg-slate-950/60 border border-slate-800 rounded-lg p-3 text-[11px] text-slate-300 leading-relaxed"></div>
@@ -1975,7 +1981,7 @@
 
     <!-- Lógica do BI separada do documento para facilitar manutenção. -->
     <script src="./audaz-bi-core.js?v=perf-20261208"></script>
-    <script src="./audaz-bi-data.js?v=dvon-img-20261214"></script>
+    <script src="./audaz-bi-data.js?v=dvon-colar-20261214"></script>
     <script src="./audaz-bi-filters.js?v=visao-20261126"></script>
     <script src="./audaz-bi-analytics.js?v=equipes-ordenar-20261108"></script>
     <script src="./audaz-bi-visao.js?v=visao-20261126"></script>
