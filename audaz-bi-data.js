@@ -2470,9 +2470,26 @@
         // ID vira "DV-22299", Origem "DV On", Fila vira Empreendimento. Lead do DV On cujo telefone
         // já está num lead do Excel do CRM (o CRM também registra leads "DV ON") NÃO entra de novo,
         // pra não contar 2x — a checagem usa os contatos guardados neste navegador.
+        // Texto copiado da tabela do DV On (colunas separadas por TAB): ID | Status | Nome | Número |
+        // Atendentes | Filas | Criado | Atualizado.
+        function parseLeadsDvOnTabela(texto) {
+            const leads = [];
+            String(texto || '').split(/\r?\n/).forEach(linha => {
+                const c = linha.split('\t').map(x => x.trim());
+                if (c.length < 7 || !/^\d{1,3}(\.\d{3})*$/.test(c[0])) return;
+                const dt = /(\d{2}\/\d{2}\/\d{4}),?\s*(\d{1,2}:\d{2})?/.exec(c[6]);
+                if (!dt) return;
+                const fila = c[5] || '';
+                leads.push({ id: c[0].replace(/\./g, ''), status: c[1], nome: c[2], numero: c[3].replace(/\D/g, ''), atendente: c[4],
+                    empreendimento: fila.replace(/^Fila\s*/, '').replace(/\s+-\s+.*$/, '').trim(), data: dt[1], hora: dt[2] || '' });
+            });
+            return leads;
+        }
         function parseLeadsDvOnTexto(texto) {
+            if (/\t/.test(String(texto || ''))) { const tab = parseLeadsDvOnTabela(texto); if (tab.length) return tab; }
             const t = String(texto || '').replace(/\s+/g, ' ');
-            const re = /(\d{2}\.\d{3})\s+([A-Za-zÀ-ÿ]+(?: [A-Za-zÀ-ÿ]+)?)\s*\2\s+(.*?)\s+(\d{8,})\s+(.*?)\s*(\d{2}\/\d{2}\/\d{4}),?\s*(\d{1,2}:\d{2})/g;
+            // Status sai duplicado no PDF ("Em AtendimentoEm Atendimento"), mas não no texto copiado.
+            const re = /(\d{2}\.\d{3})\s+([A-Za-zÀ-ÿ]+(?: [A-Za-zÀ-ÿ]+)?)\s*(?:\2)?\s+(.*?)\s+(\d{8,})\s+(.*?)\s*(\d{2}\/\d{2}\/\d{4}),?\s*(\d{1,2}:\d{2})/g;
             const leads = [];
             let m;
             while ((m = re.exec(t))) {
@@ -2540,7 +2557,14 @@
             const extraHtml = duplicadosCrm.length
                 ? `<p class="mt-1 text-sky-300"><i class="fa-solid fa-clone"></i> ${duplicadosCrm.length} lead(s) do DV On já estavam no Salesforce/C2S (mesmo telefone) e não foram contados de novo.</p>`
                 : '';
-            return gravarLeadsProspeccao(novas, contatosNovos, { fonte: 'DV On (PDF)', semCorretor, naoReconhecidos, extraHtml });
+            return gravarLeadsProspeccao(novas, contatosNovos, { fonte: 'DV On', semCorretor, naoReconhecidos, extraHtml });
+        }
+
+        function importarDvOnColado() {
+            const el = document.getElementById('dvonColarTexto');
+            const texto = el ? el.value : '';
+            if (!texto.trim()) { showToast('Cole a lista de leads do DV On primeiro.', true); return; }
+            if (applyProspeccaoLeadsDvOn(texto) !== false && el) el.value = '';
         }
 
         // pdf.js só é baixado quando alguém anexa um PDF.
