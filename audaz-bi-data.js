@@ -293,6 +293,7 @@
                 if (selCorr && row.Corretor !== selCorr) return false;
                 if (selEq && rankingTeamKey(getRankingTeamForBroker(row.Corretor)) !== rankingTeamKey(selEq)) return false;
                 if (!matchesOrgDashboardScope(row)) return false;
+                if (typeof filtroLeadsPainel !== 'undefined' && filtroLeadsPainel && !passaFiltroLeadsPainel(row)) return false; // chips da janela de leads
                 return true; // histórico de corretor desativado continua contando (ver comentário acima)
             });
             const ehMesProspeccao = (row) => {
