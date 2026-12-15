@@ -838,10 +838,52 @@ const CAL_METRICS = {
             const limparLeads = Object.values(detailLeadsSel).some(Boolean) ? `<button onclick="limparSeletoresDetailLeads()" class="text-[10px] font-bold text-rose-300 hover:text-rose-200 px-2 py-1"><i class="fa-solid fa-xmark mr-1"></i>Limpar seleção</button>` : '';
             el.innerHTML = `<div class="w-full space-y-1.5 bg-slate-950/50 border border-slate-800 rounded-lg p-2">${linha('Sistema', sis)}${linha('Fase', fa + avisoFase)}${linha('Separar', sep)}${linha('Fonte', fon)}${linha('Ranking', rk)}${seletoresLeads || limparLeads ? `<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-0.5">${seletoresLeads}${limparLeads}</div>` : ''}</div>`;
         }
+        // FILTRO DE LEADS NO PAINEL (15/12/2026, pedido "quando eu clico em algo pra filtrar, que
+        // contabilize também"): o que se escolhe nos chips/seletores da janela de leads (Sistema, Fase,
+        // Separar, Fonte, Ranking, Equipe, Corretor, Empreend.) vira filtro dos números de PROSPECÇÃO
+        // do BI inteiro (funil, rankings, ritmo, gráficos) — applyFilters monta filteredProspeccaoDataset
+        // com passaFiltroLeadsPainel. A busca de texto fica só na janela. Vale até limpar (chip
+        // "Leads: …" na barra de filtros, "Limpar Filtros" ou desmarcar na própria janela); não é salvo.
+        // As janelas que abrem a partir do painel recebem os leads SEM esse filtro
+        // (filteredProspeccaoDatasetBase) e já abrem com os mesmos chips marcados.
+        let filtroLeadsPainel = null; // null = sem filtro · { sistema, fase, bolsao, fonte, ranking, sel: {...} }
+        function estadoChipsLeads() {
+            const f = { sistema: detailLeadsSistema, fase: detailLeadsFase, bolsao: detailLeadsBolsao, fonte: detailLeadsFonte, ranking: detailLeadsFiltro, sel: Object.assign({}, detailLeadsSel) };
+            const ativo = f.sistema || f.fase || f.bolsao || f.fonte || f.ranking || Object.values(f.sel).some(Boolean);
+            return ativo ? f : null;
+        }
+        function passaFiltroLeadsPainel(r) {
+            const f = filtroLeadsPainel;
+            if (!f) return true;
+            if (f.sistema && sistemaLead(r) !== f.sistema) return false;
+            if (f.fase && faseChave(r) !== f.fase) return false;
+            if (f.bolsao && (f.bolsao === 'bolsao') !== ehBolsao(r)) return false;
+            if (f.fonte && fonteChave(r) !== f.fonte) return false;
+            if (f.ranking && (rankingLead(r).chave || 'sem') !== f.ranking) return false;
+            return Object.keys(ROTULO_LEADS_SEL).every(d => !f.sel[d] || chaveProd(ROTULO_LEADS_SEL[d](r)) === f.sel[d]);
+        }
+        function descreverFiltroLeadsPainel() {
+            const f = filtroLeadsPainel; if (!f) return '';
+            const rotulos = { bolsao: 'Bolsão', fora: 'Fora do bolsão' };
+            return [f.sistema && (SISTEMA_INFO[f.sistema] ? SISTEMA_INFO[f.sistema].nome : f.sistema), f.fase && f.fase.toUpperCase(), f.bolsao && rotulos[f.bolsao], f.fonte, f.ranking && ('ranking ' + f.ranking), f.sel.equipe, f.sel.corretor, f.sel.empreendimento].filter(Boolean).join(' · ');
+        }
+        let filtroLeadsPainelTimer = null;
+        function sincronizarFiltroLeadsPainel() {
+            const novo = estadoChipsLeads();
+            if (JSON.stringify(novo) === JSON.stringify(filtroLeadsPainel)) return;
+            filtroLeadsPainel = novo;
+            clearTimeout(filtroLeadsPainelTimer);
+            filtroLeadsPainelTimer = setTimeout(() => { if (typeof applyFilters === 'function') applyFilters(); }, 250);
+        }
+        function limparFiltroLeadsPainel() {
+            filtroLeadsPainel = null;
+            if (typeof applyFilters === 'function') applyFilters();
+        }
         function aplicarFiltrosDetailLeads() {
             currentDetailRows = detailLeadsTodos.filter(r => passaBusca(r) && passaSistema(r) && passaBolsao(r) && passaFonte(r) && passaRanking(r) && passaFase(r) && passaLeadsSel(r));
             renderDetailLeadsChips();
             renderDetailLeadsRows();
+            sincronizarFiltroLeadsPainel();
         }
         function filtrarDetailLeads(k) { detailLeadsFiltro = (k && detailLeadsFiltro === k) ? '' : k; aplicarFiltrosDetailLeads(); }
         function filtrarDetailLeadsFonte(k) { detailLeadsFonte = (k && detailLeadsFonte === k) ? '' : k; aplicarFiltrosDetailLeads(); }
@@ -1039,7 +1081,10 @@ const CAL_METRICS = {
                 // Mais recentes primeiro (Cadastro dd/mm/aaaa).
                 const dt = r => { const d = parseDate(r.Cadastro); return d ? d.getTime() : 0; };
                 detailLeadsTodos = rows.slice().sort((a, b) => dt(b) - dt(a));
-                detailLeadsFiltro = ''; detailLeadsFonte = ''; detailLeadsBolsao = ''; detailLeadsSistema = ''; detailLeadsFase = ''; detailLeadsSel = { equipe: '', corretor: '', empreendimento: '' };
+                // Abre com os chips do filtro de leads que está valendo no painel (se houver).
+                const fp = filtroLeadsPainel || { sistema: '', fase: '', bolsao: '', fonte: '', ranking: '', sel: {} };
+                detailLeadsFiltro = fp.ranking; detailLeadsFonte = fp.fonte; detailLeadsBolsao = fp.bolsao; detailLeadsSistema = fp.sistema; detailLeadsFase = fp.fase;
+                detailLeadsSel = Object.assign({ equipe: '', corretor: '', empreendimento: '' }, fp.sel);
                 aplicarFiltrosDetailLeads();
                 document.getElementById('calendarDetailModal').classList.remove('hidden');
                 return;
