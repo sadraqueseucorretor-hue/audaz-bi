@@ -298,6 +298,7 @@
             if (empreendimento) chips.push({ label: empreendimento, remove: () => { document.getElementById('filterEmpreendimento').value = ''; applyFilters(); } });
             selMeses.forEach(m => chips.push({ label: mesLabelAbbrev(m), remove: () => selectMesComercial(m) }));
             if (selSemana) chips.push({ label: `${selSemana}ª Semana`, remove: () => selectSemana('') });
+            if (typeof filtroLeadsPainel !== 'undefined' && filtroLeadsPainel) chips.push({ label: `<i class="fa-solid fa-bullhorn text-pink-400 mr-1"></i>Leads: ${escDet(descreverFiltroLeadsPainel())}`, remove: limparFiltroLeadsPainel });
             if (filtroDatasAtivo()) chips.push({ label: `Datas: ${filtroDatas.de ? fmtIsoBr(filtroDatas.de) : '…'} até ${filtroDatas.ate ? fmtIsoBr(filtroDatas.ate) : '…'}`, remove: () => setFiltroDatas('', '') });
 
             if (chips.length === 0) {
@@ -330,6 +331,7 @@
             document.getElementById('filterAno').value = "";
             document.getElementById('filterSemana').value = "";
             filtroDatas = { de: '', ate: '' }; renderFiltroDatas();
+            if (typeof filtroLeadsPainel !== 'undefined') filtroLeadsPainel = null;
             renderMesComercialPills();
             renderSemanaPills();
             applyFilters();
@@ -398,13 +400,16 @@
                 return true;
             });
             // Prospecção: só tem Corretor e Equipe em comum com os filtros estruturais.
-            filteredProspeccaoDataset = prospeccaoDataset.filter(row => {
+            filteredProspeccaoDatasetBase = prospeccaoDataset.filter(row => {
                 if (selCorretor && row.Corretor !== selCorretor) return false;
                 // Prospecção segue o mesmo vínculo do organograma usado por análises, agenda e vendas.
                 if (selEquipe && rankingTeamKey(getRankingTeamForBroker(row.Corretor)) !== rankingTeamKey(selEquipe)) return false;
                 if (!matchesOrgDashboardScope(row)) return false;
                 return true;
             });
+            // + filtro escolhido na janela de leads (chips) — ver passaFiltroLeadsPainel (calendar.js).
+            filteredProspeccaoDataset = (typeof filtroLeadsPainel !== 'undefined' && filtroLeadsPainel)
+                ? filteredProspeccaoDatasetBase.filter(passaFiltroLeadsPainel) : filteredProspeccaoDatasetBase;
 
             calculateKPIs(referenceDate);
             calculateAgendaKPIs(referenceDateAgenda);
@@ -822,7 +827,7 @@
             const refDate = metrica === 'prospeccao' ? currentRefDateProspeccao : (isAgendaMetrica ? currentRefDateAgenda : currentRefDate);
             let rows, label;
             if (metrica === 'prospeccao') {
-                rows = filteredProspeccaoDataset.filter(row => row.Corretor === corretorNome && metricMatchesRef(row, '_MesComercialNorm', 'Cadastro', refDate));
+                rows = filteredProspeccaoDatasetBase.filter(row => row.Corretor === corretorNome && metricMatchesRef(row, '_MesComercialNorm', 'Cadastro', refDate));
                 label = 'Prospecção';
             } else if (metrica === 'agendamentos') {
                 rows = filteredAgendaDataset.filter(row => row.Corretor === corretorNome && agendaMatchesRef(row, refDate, 'agendamentos'));
@@ -995,7 +1000,7 @@
             const refDate = metrica === 'prospeccao' ? currentRefDateProspeccao : (isAgendaMetrica ? currentRefDateAgenda : currentRefDate);
             let rows, label;
             if (metrica === 'prospeccao') {
-                rows = filteredProspeccaoDataset.filter(row => metricMatchesRef(row, '_MesComercialNorm', 'Cadastro', refDate));
+                rows = filteredProspeccaoDatasetBase.filter(row => metricMatchesRef(row, '_MesComercialNorm', 'Cadastro', refDate));
                 label = 'Prospecção';
             } else if (metrica === 'agendamentos') {
                 rows = filteredAgendaDataset.filter(row => agendaMatchesRef(row, refDate, 'agendamentos'));
@@ -1047,7 +1052,7 @@
         function openEvolucaoMesDetail(metrica, mesNome, mesAno) {
             let rows, label;
             if (metrica === 'prospeccao') {
-                rows = filteredProspeccaoDataset.filter(row => normalizeMes(row['_MesComercialNorm']) === mesNome && (getMesAno(row['_MesComercialNorm']) || 0) === mesAno);
+                rows = filteredProspeccaoDatasetBase.filter(row => normalizeMes(row['_MesComercialNorm']) === mesNome && (getMesAno(row['_MesComercialNorm']) || 0) === mesAno);
                 label = 'Prospecção';
             } else if (metrica === 'agendamentos') {
                 rows = filteredAgendaDataset.filter(row => { const m = agendaMesStr(row, 'agendamentos'); return normalizeMes(m) === mesNome && (getMesAno(m) || 0) === mesAno; });
