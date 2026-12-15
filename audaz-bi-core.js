@@ -629,6 +629,9 @@
             saveOrganograma();
             showToast(role === 'Gerente' ? `Gerente ${name} cadastrado — equipe ${equipe}.` : `${name} adicionado à equipe.`);
         }
+        // Salvar fecha o "Editar cadastro" (pedido 15/12/2026): o redesenho do saveOrganograma só
+        // reabre o painel que estiver em orgEditAberto.
+        function fecharEdicaoOrg(id) { if (orgEditAberto === id) orgEditAberto = null; }
         function saveOrgMember(id) {
             if (!isDiretor) return;
             const node = organograma.find(n => n.id === id); if (!node) return;
@@ -673,7 +676,7 @@
                 }
             }
             if (node.role === 'Gerente') {
-                node.parentId = 'regional'; saveOrganograma();
+                node.parentId = 'regional'; fecharEdicaoOrg(id); saveOrganograma();
                 showToast(equipeMudou ? `Equipe renomeada para ${node.equipe}.` : 'Cadastro salvo.');
                 return;
             }
@@ -687,7 +690,7 @@
             node.role = document.getElementById(`orgRole-${id}`).value;
             node.parentId = node.role === 'Gerente' ? 'regional' : selectedParent;
             if (node.role !== 'Gerente') node.manualParent = true; else { delete node.manualParent; node.equipe = ''; }
-            saveOrganograma();
+            fecharEdicaoOrg(id); saveOrganograma();
             showToast('Cadastro salvo.');
         }
         function removeOrgMember(id) {
