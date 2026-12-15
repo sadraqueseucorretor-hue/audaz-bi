@@ -4091,6 +4091,7 @@
                 if (data.escalasPlantao && typeof data.escalasPlantao === 'object') { escalasPlantao = Object.assign({ diamond: {}, roleta: {}, represados: {} }, data.escalasPlantao); saveLocalSetting(`${appId}-escalas-plantao`, JSON.stringify(escalasPlantao)); }
                 if (data.vagasPorEscala && typeof data.vagasPorEscala === 'object') { vagasPorEscala = Object.assign({ diamond: 3, roleta: 2, represados: 1 }, data.vagasPorEscala); saveLocalSetting(`${appId}-vagas-por-escala`, JSON.stringify(vagasPorEscala)); }
                 if (data.plantaoInfoEscala && typeof data.plantaoInfoEscala === 'object') { plantaoInfoEscala = Object.assign({ diamond: '', roleta: '', represados: '' }, data.plantaoInfoEscala); saveLocalSetting(`${appId}-plantao-info-escala`, JSON.stringify(plantaoInfoEscala)); }
+                if (Array.isArray(data.sistemasCorretor) && data.sistemasCorretor.length) { definirSistemasCorretor(data.sistemasCorretor); saveLocalSetting(`${appId}-sistemas-corretor`, JSON.stringify(SISTEMAS_CORRETOR)); }
                 if (Array.isArray(data.plantaoEscalas) && data.plantaoEscalas.length) { plantaoEscalasCfg = data.plantaoEscalas.filter(e => e && e.key).map(e => ({ key: e.key, label: e.label || e.key, cor: e.cor || 'violet', icon: e.icon || 'fa-star' })); saveLocalSetting(`${appId}-plantao-escalas`, JSON.stringify(plantaoEscalasCfg)); }
                 rebuildEscalasPlantaoDef();
                 // Prospecção: o campo antigo (antes de cada mês ter documento próprio) só vale
@@ -4200,6 +4201,7 @@
                             vagasPorEscala: vagasPorEscala,
                             plantaoInfoEscala: plantaoInfoEscala,
                             plantaoEscalas: plantaoEscalasCfg,
+                            sistemasCorretor: SISTEMAS_CORRETOR,
                             _updatedAt: Date.now()
                         };
                         // A Prospecção NÃO vai aqui: cada mês tem documento próprio (enviarProspeccaoNuvem).
