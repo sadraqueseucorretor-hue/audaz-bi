@@ -57,11 +57,71 @@
         // 'com'/'sem' (derivado) pra compatibilidade com o que já existia.
         // E-mail, telefone e data de nascimento são dados PESSOAIS: ficam só no documento protegido
         // privado/corretores-dados (lido/gravado só com login de diretor) + cópia local deste navegador.
-        const SISTEMAS_CORRETOR = [
-            { k: 'c2s', nome: 'C2S', cor: 'text-sky-300 bg-sky-500/10 border-sky-500/25' },
-            { k: 'bora', nome: 'Bora Vender', cor: 'text-violet-300 bg-violet-500/10 border-violet-500/25' },
-            { k: 'dvon', nome: 'DV On', cor: 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25' }
+        // LISTA EDITÁVEL (15/12/2026): o diretor adiciona/remove sistemas em "Editar cadastro" →
+        // "Sistemas cadastrados". A lista vai pra config/settings (sistemasCorretor) e localStorage.
+        // A chave `k` de cada sistema é fixa (é o que fica em node.sistemas); remover um sistema da
+        // lista só o tira das opções/etiquetas — quem tinha ele marcado não perde a marcação.
+        const SISTEMAS_CORES = [
+            'text-sky-300 bg-sky-500/10 border-sky-500/25', 'text-violet-300 bg-violet-500/10 border-violet-500/25',
+            'text-emerald-300 bg-emerald-500/10 border-emerald-500/25', 'text-amber-300 bg-amber-500/10 border-amber-500/25',
+            'text-pink-300 bg-pink-500/10 border-pink-500/25', 'text-cyan-300 bg-cyan-500/10 border-cyan-500/25',
+            'text-orange-300 bg-orange-500/10 border-orange-500/25', 'text-lime-300 bg-lime-500/10 border-lime-500/25',
+            'text-indigo-300 bg-indigo-500/10 border-indigo-500/25', 'text-rose-300 bg-rose-500/10 border-rose-500/25'
         ];
+        const SISTEMAS_PADRAO = [
+            { k: 'c2s', nome: 'C2S', cor: SISTEMAS_CORES[0] },
+            { k: 'bora', nome: 'Bora Vender', cor: SISTEMAS_CORES[1] },
+            { k: 'dvon', nome: 'DV On', cor: SISTEMAS_CORES[2] }
+        ];
+        const SISTEMAS_CORRETOR = SISTEMAS_PADRAO.map(x => Object.assign({}, x));
+        function definirSistemasCorretor(lista) {
+            const ok = Array.isArray(lista) ? lista.filter(x => x && x.k && x.nome).map((x, i) => ({ k: String(x.k), nome: String(x.nome), cor: x.cor || SISTEMAS_CORES[i % SISTEMAS_CORES.length] })) : [];
+            if (!ok.length) return;
+            SISTEMAS_CORRETOR.splice(0, SISTEMAS_CORRETOR.length, ...ok);
+        }
+        try { definirSistemasCorretor(JSON.parse(localStorage.getItem(`${typeof appId !== 'undefined' ? appId : 'audaz-bi-v1'}-sistemas-corretor`) || 'null')); } catch (e) {}
+        function salvarSistemasCorretor() {
+            saveLocalSetting(`${appId}-sistemas-corretor`, JSON.stringify(SISTEMAS_CORRETOR));
+            pushCloudSettings();
+        }
+        // Adiciona um sistema novo pela caixinha do "Editar cadastro" e já marca ele pra essa pessoa.
+        function adicionarSistemaCorretor(nodeId) {
+            if (!isDiretor) return;
+            const inp = document.getElementById(`orgSisNovo-${nodeId}`);
+            const nome = (inp && inp.value || '').trim().replace(/\s+/g, ' ');
+            if (!nome) { if (inp) inp.focus(); return; }
+            const existente = SISTEMAS_CORRETOR.find(x => orgPersonKey(x.nome) === orgPersonKey(nome));
+            const node = organograma.find(n => n.id === nodeId);
+            // Guarda o que já estava marcado na tela (ainda não salvo) antes de redesenhar.
+            const marcados = SISTEMAS_CORRETOR.map(x => x.k).filter(k => document.getElementById(`orgSis-${nodeId}-${k}`)?.checked);
+            let k = existente ? existente.k : (stripDiacritics(nome).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sis');
+            if (!existente) {
+                const base = k; let n = 2;
+                while (SISTEMAS_CORRETOR.some(x => x.k === k)) k = `${base}-${n++}`;
+                const usadas = new Set(SISTEMAS_CORRETOR.map(x => x.cor));
+                const cor = SISTEMAS_CORES.find(c => !usadas.has(c)) || SISTEMAS_CORES[SISTEMAS_CORRETOR.length % SISTEMAS_CORES.length];
+                SISTEMAS_CORRETOR.push({ k, nome, cor });
+                saveLocalSetting(`${appId}-sistemas-corretor`, JSON.stringify(SISTEMAS_CORRETOR));
+            }
+            if (node) {
+                node.sistemas = [...new Set([...marcados, k])];
+                node.sistema = 'com';
+                orgEditAberto = nodeId;
+                saveOrganograma(); // também envia a lista de sistemas (pushCloudSettings)
+            } else salvarSistemasCorretor();
+            if (typeof showToast === 'function') showToast(existente ? `${existente.nome} já existia — marcado.` : `Sistema "${nome}" adicionado.`);
+        }
+        function removerSistemaCorretor(k, nodeId) {
+            if (!isDiretor) return;
+            const x = SISTEMAS_CORRETOR.find(s => s.k === k); if (!x) return;
+            if (SISTEMAS_CORRETOR.length <= 1) { showToast('Deixe pelo menos um sistema na lista.', true); return; }
+            const usando = organograma.filter(n => Array.isArray(n.sistemas) && n.sistemas.includes(k)).length;
+            if (!confirm(`Tirar "${x.nome}" da lista de sistemas?${usando ? `\n\n${usando} pessoa(s) estão marcadas com ele — a etiqueta some dos cartões (se voltar a adicionar com o mesmo nome, reaparece).` : ''}`)) return;
+            SISTEMAS_CORRETOR.splice(SISTEMAS_CORRETOR.indexOf(x), 1);
+            if (nodeId) orgEditAberto = nodeId;
+            salvarSistemasCorretor();
+            renderOrganograma();
+        }
         function orgSistemasBadges(node) {
             const lista = Array.isArray(node.sistemas) ? node.sistemas : [];
             const chip = (txt, cor) => `<span class="inline-flex px-1.5 py-0.5 rounded-full text-[9px] font-bold border ${cor}">${txt}</span>`;
@@ -460,7 +520,9 @@
                 const sisAtuais = Array.isArray(node.sistemas) ? node.sistemas : [];
                 const inp = 'w-full mt-1 bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-[11px] text-slate-200 outline-none focus:border-brand-500';
                 const dd = dadosCorretores[orgPersonKey(node.name)] || {};
-                const systemControl = `<div class="mt-2"><div class="text-[9px] text-slate-500 uppercase tracking-wider">Sistemas cadastrados</div><div class="flex flex-wrap gap-1.5 mt-1">${SISTEMAS_CORRETOR.map(x => `<label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-slate-800 bg-slate-900 text-[11px] text-slate-200 cursor-pointer"><input type="checkbox" id="orgSis-${orgEsc(node.id)}-${x.k}" ${sisAtuais.includes(x.k) ? 'checked' : ''} class="accent-sky-500">${x.nome}</label>`).join('')}</div><div class="text-[9px] text-slate-600 mt-1">Nenhum marcado = Sem sistema</div></div>
+                const systemControl = `<div class="mt-2"><div class="text-[9px] text-slate-500 uppercase tracking-wider">Sistemas cadastrados</div><div class="flex flex-wrap gap-1.5 mt-1">${SISTEMAS_CORRETOR.map(x => `<span class="inline-flex items-center rounded-lg border border-slate-800 bg-slate-900 text-[11px] text-slate-200"><label class="inline-flex items-center gap-1.5 pl-2 pr-1 py-1 cursor-pointer"><input type="checkbox" id="orgSis-${orgEsc(node.id)}-${orgEsc(x.k)}" ${sisAtuais.includes(x.k) ? 'checked' : ''} class="accent-sky-500">${orgEsc(x.nome)}</label><button type="button" onclick="removerSistemaCorretor('${orgEsc(x.k)}','${eid}')" title="Tirar ${orgEsc(x.nome)} da lista de sistemas" class="px-1.5 py-1 text-slate-600 hover:text-rose-300"><i class="fa-solid fa-xmark text-[9px]"></i></button></span>`).join('')}</div>
+                    <div class="flex items-center gap-1.5 mt-1.5"><input id="orgSisNovo-${eid}" placeholder="Novo sistema (ex.: Imobzi)" onkeydown="if(event.key==='Enter'){event.preventDefault();adicionarSistemaCorretor('${eid}')}" class="flex-1 min-w-0 bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-[11px] text-slate-200 outline-none focus:border-brand-500"><button type="button" onclick="adicionarSistemaCorretor('${eid}')" class="shrink-0 px-2 py-1 rounded-lg border border-sky-500/30 bg-sky-500/10 text-sky-300 text-[10px] font-bold"><i class="fa-solid fa-plus mr-1"></i>Adicionar</button></div>
+                    <div class="text-[9px] text-slate-600 mt-1">Nenhum marcado = Sem sistema · o novo sistema já fica marcado pra esta pessoa e aparece na lista de todos</div></div>
                     <div class="mt-2 pt-2 border-t border-slate-800"><div class="text-[9px] text-slate-500 uppercase tracking-wider"><i class="fa-solid fa-lock mr-1"></i>Dados pessoais <span class="normal-case tracking-normal text-slate-600">(só diretor vê)</span></div>
                         <label class="block text-[9px] text-slate-500 mt-1">E-mail<input type="email" id="orgEmail-${orgEsc(node.id)}" value="${orgEsc(dd.email)}" placeholder="nome@email.com" class="${inp}"></label>
                         <div class="grid grid-cols-1 gap-0"><label class="block text-[9px] text-slate-500 mt-1">Telefone<input type="tel" id="orgTel-${orgEsc(node.id)}" value="${orgEsc(dd.tel)}" placeholder="(85) 99999-9999" class="${inp}"></label>
