@@ -26,6 +26,7 @@
         let prospeccaoPorMes = {};
         let prospeccaoDataset = []; // derivado: todas as linhas de todos os meses juntas
         let filteredProspeccaoDataset = [];
+        let filteredProspeccaoDatasetBase = []; // sem o filtro da janela de leads (filtroLeadsPainel) — usado pra abrir a janela
         let activeView = 'visao'; // página inicial: Visão Geral da regional (26/11/2026)
 
         // Motores de Sincronização Automática em Tempo Real
