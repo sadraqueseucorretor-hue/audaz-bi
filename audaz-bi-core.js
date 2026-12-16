@@ -191,66 +191,101 @@
         }
         function fecharRaioXCorretor() { const m = document.getElementById('orgRaioXModal'); if (m) m.remove(); }
         function orgIrPainelCorretor(nome) { fecharRaioXCorretor(); selectOrgDashboardScope({ dataset: { orgScope: 'broker', orgName: nome } }); }
-        function abrirRaioXCorretor(nome) {
-            if (!isDiretor || !nome) return;
-            fecharRaioXCorretor();
-            const node = organograma.find(n => orgPersonKey(n.name) === orgPersonKey(nome)) || { name: nome, role: 'Corretor' };
-            const gerente = node.role === 'Gerente' ? node : organograma.find(n => n.id === node.parentId);
-            const equipe = gerente && gerente.equipe ? gerente.equipe : '';
-            const k = orgPersonKey(nome), dele = r => r && r.Corretor && orgPersonKey(r.Corretor) === k;
+        function orgIrPainelEquipe(managerId) { fecharRaioXCorretor(); const m = organograma.find(n => n.id === managerId && n.role === 'Gerente'); if (m) { organogramaSelectedTeamId = m.id; selectOrgDashboardScope({ dataset: { orgScope: 'team', orgName: m.name, orgManagerId: m.id } }); } }
+        // Última data de cada atividade de um grupo de pessoas (1 pessoa = corretor; várias = equipe,
+        // vale a mais recente de qualquer integrante). Limites de cor (dias): verde até o 1º, amarelo até o 2º.
+        function orgUltimasAtividades(nomes) {
+            const chaves = new Set(nomes.map(orgPersonKey)), dele = r => r && r.Corretor && chaves.has(orgPersonKey(r.Corretor));
             const hoje = new Date(); hoje.setHours(23, 59, 59, 999);
             const ultima = (rows, dataDe) => { let m = null; rows.forEach(r => { const d = parseDate(dataDe(r)); if (d && d <= hoje && (!m || d > m)) m = d; }); return m; };
             const agenda = (agendaDataset || []).filter(dele), docs = (dataset || []).filter(dele);
-            // Limites de cor (dias): verde até o 1º, amarelo até o 2º, vermelho depois.
-            const itens = [
-                { rot: 'Prospecção', ico: 'fa-bullseye', d: ultima((prospeccaoDataset || []).filter(dele), r => r['Cadastro']), lim: [1, 3] },
-                { rot: 'Agendamento', ico: 'fa-calendar-days', d: ultima(agenda, r => agendaDateForMetric(r, 'agendamentos')), lim: [1, 3] },
-                { rot: 'Visita', ico: 'fa-eye', d: ultima(agenda.filter(isCompareceu), r => agendaDateForMetric(r, 'compareceu')), lim: [3, 7] },
-                { rot: 'Documentação', ico: 'fa-folder', d: ultima(docs, r => r['Data Cadastro']), lim: [1, 3] },
-                { rot: 'Aprovação', ico: 'fa-circle-check', d: ultima(docs.filter(r => isAprovado(r['Situação - Analise'])), dataAprovacaoEfetiva), lim: [7, 15] },
-                { rot: 'Venda', ico: 'fa-trophy', d: ultima(docs.filter(isVendaGanhaReal), r => r['Data Ganho']), lim: [15, 30] }
-            ];
-            const zero = new Date(); zero.setHours(0, 0, 0, 0);
-            const diasTile = it => {
-                if (!it.d) return `<div class="orx-dias orx-nunca"><i class="fa-solid ${it.ico}"></i><span>Sem ${it.rot.toLowerCase()}</span><b>nunca</b><small>sem registro na base</small></div>`;
+            return [
+                { k: 'prospeccao', rot: 'Prospecção', ico: 'fa-bullseye', d: ultima((prospeccaoDataset || []).filter(dele), r => r['Cadastro']), lim: [1, 3] },
+                { k: 'agendamentos', rot: 'Agendamento', ico: 'fa-calendar-days', d: ultima(agenda, r => agendaDateForMetric(r, 'agendamentos')), lim: [1, 3] },
+                { k: 'compareceu', rot: 'Visita', ico: 'fa-eye', d: ultima(agenda.filter(isCompareceu), r => agendaDateForMetric(r, 'compareceu')), lim: [3, 7] },
+                { k: 'analises', rot: 'Documentação', ico: 'fa-folder', d: ultima(docs, r => r['Data Cadastro']), lim: [1, 3] },
+                { k: 'aprovacoes', rot: 'Aprovação', ico: 'fa-circle-check', d: ultima(docs.filter(r => isAprovado(r['Situação - Analise'])), dataAprovacaoEfetiva), lim: [7, 15] },
+                { k: 'vendas', rot: 'Venda', ico: 'fa-trophy', d: ultima(docs.filter(isVendaGanhaReal), r => r['Data Ganho']), lim: [15, 30] }
+            ].map(it => {
+                if (!it.d) return { ...it, dias: null, cls: 'orx-nunca', txt: 'nunca' };
+                const zero = new Date(); zero.setHours(0, 0, 0, 0);
                 const d0 = new Date(it.d); d0.setHours(0, 0, 0, 0);
                 const dias = Math.max(0, Math.round((zero - d0) / 86400000));
-                const cls = dias <= it.lim[0] ? 'orx-ok' : dias <= it.lim[1] ? 'orx-atencao' : 'orx-alerta';
-                return `<div class="orx-dias ${cls}"><i class="fa-solid ${it.ico}"></i><span>Sem ${it.rot.toLowerCase()}</span><b>${dias === 0 ? 'hoje' : dias === 1 ? '1 dia' : dias + ' dias'}</b><small>última: ${d0.toLocaleDateString('pt-BR')}</small></div>`;
-            };
-            const metas = orgMetasPessoa(nome);
-            const etapas = orgEtapasFunil().map(x => ({ ...x, n: orgLinhasEtapa([nome], x.k).length, meta: x.meta ? Number(metas[x.meta]) || 0 : 0 }));
+                return { ...it, d: d0, dias, cls: dias <= it.lim[0] ? 'orx-ok' : dias <= it.lim[1] ? 'orx-atencao' : 'orx-alerta', txt: dias === 0 ? 'hoje' : dias === 1 ? '1 dia' : dias + ' dias' };
+            });
+        }
+        function orgRaioXCorpo(nomes, metas, titulo, equipe) {
+            const tile = it => `<div class="orx-dias ${it.cls}"><i class="fa-solid ${it.ico}"></i><span>Sem ${it.rot.toLowerCase()}</span><b>${it.txt}</b><small>${it.d ? 'última: ' + it.d.toLocaleDateString('pt-BR') : 'sem registro na base'}</small></div>`;
+            const etapas = orgEtapasFunil().map(x => { const mk = x.meta || (x.k === 'prospeccao' ? 'prMes' : ''); return { ...x, n: orgLinhasEtapa(nomes, x.k).length, meta: mk ? Number(metas[mk]) || 0 : 0 }; });
             const max = Math.max(1, ...etapas.map(e => e.n));
+            const arg = orgEsc(JSON.stringify(nomes)), tit = orgEsc(JSON.stringify(titulo));
             const funil = etapas.map((e, i) => {
                 const ant = i ? etapas[i - 1].n : 0;
-                const conv = i && ant ? Math.round(e.n / ant * 100) + '%' : i ? '—' : '';
-                const metaTxt = e.meta ? `<span class="orx-meta${e.n >= e.meta ? ' ok' : ''}">meta ${e.meta}</span>` :'<span class="orx-meta"></span>';
-                return `<button type="button" class="orx-etapa" onclick="abrirClientesOrg([${orgEsc(JSON.stringify(nome))}], '${e.k}', ${orgEsc(JSON.stringify(nome))})" title="Ver os clientes de ${e.rot}">
+                const pct = i && ant ? Math.round(e.n / ant * 100) : null;
+                const conv = pct === null ? (i ? '—' : '') : pct > 100 ? '—' : pct + '%'; // acima de 100% (ex.: pastas sem visita registrada) não é conversão
+                const metaTxt = e.meta ? `<span class="orx-meta${e.n >= e.meta ? ' ok' : ''}">meta ${e.meta}</span>` : '<span class="orx-meta"></span>';
+                return `<button type="button" class="orx-etapa" onclick="abrirClientesOrg(${arg}, '${e.k}', ${tit})" title="Ver os clientes de ${e.rot}">
                     <span class="orx-etapa-rot"><i class="fa-solid ${e.ico}"></i>${({ agendamentos: 'Agendamentos', analises: 'Pastas (docs)', aprovacoes: 'Aprovações' })[e.k] || e.rot}</span>
                     <span class="orx-etapa-barra"><span style="width:${Math.max(e.n ? 6 : 0, e.n / max * 100)}%"></span></span>
                     <span class="orx-etapa-n">${e.n}</span>${metaTxt}
                     <span class="orx-etapa-conv" title="Conversão da etapa anterior">${conv}</span></button>`;
             }).join('');
             const refD = currentRefDate;
-            const html = `<div id="orgRaioXModal" class="fixed inset-0 z-[49] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4" onclick="if (event.target === this) fecharRaioXCorretor()">
+            return `<div class="orx-titulo"><i class="fa-solid fa-hourglass-half"></i>Há quantos dias ${equipe ? 'a equipe está' : 'está'} sem…</div>
+                <div class="orx-dias-grid">${orgUltimasAtividades(nomes).map(tile).join('')}</div>
+                <div class="orx-titulo"><i class="fa-solid fa-filter"></i>Funil${equipe ? ' da equipe' : ''} — ${getMesName(refD.getMonth() + 1)}/${refD.getFullYear()} <span class="font-normal normal-case tracking-normal text-slate-600">· clique numa etapa para ver os clientes</span></div>
+                <div class="orx-funil">${funil}</div>`;
+        }
+        let orgEquipesRender = [];
+        function orgRaioXAbrir(conteudo) {
+            fecharRaioXCorretor();
+            document.body.insertAdjacentHTML('beforeend', `<div id="orgRaioXModal" class="fixed inset-0 z-[49] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4" onclick="if (event.target === this) fecharRaioXCorretor()">
                 <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-5 relative max-h-[calc(100vh-2rem)] overflow-y-auto">
-                    <button onclick="fecharRaioXCorretor()" class="absolute top-3 right-3 text-slate-400 hover:text-white h-8 w-8"><i class="fa-solid fa-xmark"></i></button>
-                    <div class="flex items-center gap-3 pr-8">
-                        <div class="shrink-0">${corretorAvatarInner(node.name, 'h-14 w-14', 'text-xs')}</div>
-                        <div class="min-w-0"><div class="text-base font-black text-white leading-tight">${orgEsc(node.name)}</div>
-                            <div class="text-[12px] text-slate-400">${orgEsc(node.role || 'Corretor')}${equipe ? ` · <b class="text-slate-300">${orgEsc(equipe)}</b>` : ''}${gerente && gerente !== node ? ` · ${orgEsc(gerente.name)}` : ''}</div>
-                            <div class="flex flex-wrap gap-1 mt-1">${orgSistemasBadges(node)}</div></div>
-                    </div>
-                    <div class="orx-titulo"><i class="fa-solid fa-hourglass-half"></i>Há quantos dias está sem…</div>
-                    <div class="orx-dias-grid">${itens.map(diasTile).join('')}</div>
-                    <div class="orx-titulo"><i class="fa-solid fa-filter"></i>Funil — ${getMesName(refD.getMonth() + 1)}/${refD.getFullYear()} <span class="font-normal normal-case tracking-normal text-slate-600">· clique numa etapa para ver os clientes</span></div>
-                    <div class="orx-funil">${funil}</div>
-                    <div class="flex gap-2 mt-4">
-                        ${node.id ? `<button onclick="abrirFichaCorretor('${orgEsc(node.id)}')" class="flex-1 py-2 rounded-lg border border-slate-700 bg-slate-800 text-slate-200 text-[11px] font-bold hover:border-slate-500"><i class="fa-solid fa-address-card mr-1"></i>Ficha</button>` : ''}
-                        <button onclick="orgIrPainelCorretor(${orgEsc(JSON.stringify(nome))})" class="flex-1 py-2 rounded-lg border border-brand-500/40 bg-brand-600/20 text-brand-300 text-[11px] font-bold hover:bg-brand-600/30"><i class="fa-solid fa-chart-line mr-1"></i>Abrir no Painel</button>
-                    </div>
-                </div></div>`;
-            document.body.insertAdjacentHTML('beforeend', html);
+                    <button onclick="fecharRaioXCorretor()" class="absolute top-3 right-3 text-slate-400 hover:text-white h-8 w-8"><i class="fa-solid fa-xmark"></i></button>${conteudo}</div></div>`);
+        }
+        function abrirRaioXCorretor(nome) {
+            if (!isDiretor || !nome) return;
+            const node = organograma.find(n => orgPersonKey(n.name) === orgPersonKey(nome)) || { name: nome, role: 'Corretor' };
+            const gerente = node.role === 'Gerente' ? node : organograma.find(n => n.id === node.parentId);
+            const equipe = gerente && gerente.equipe ? gerente.equipe : '';
+            orgRaioXAbrir(`<div class="flex items-center gap-3 pr-8">
+                    <div class="shrink-0">${corretorAvatarInner(node.name, 'h-14 w-14', 'text-xs')}</div>
+                    <div class="min-w-0"><div class="text-base font-black text-white leading-tight">${orgEsc(node.name)}</div>
+                        <div class="text-[12px] text-slate-400">${orgEsc(node.role === 'Gerente' ? 'Gerente de Equipe' : (node.role || 'Corretor'))}${equipe ? ` · <b class="text-slate-300">${orgEsc(equipe)}</b>` : ''}${gerente && gerente !== node ? ` · ${orgEsc(gerente.name)}` : ''}</div>
+                        <div class="flex flex-wrap gap-1 mt-1">${orgSistemasBadges(node)}</div></div>
+                </div>
+                ${orgRaioXCorpo([nome], orgMetasPessoa(nome), nome, false)}
+                <div class="flex gap-2 mt-4">
+                    ${node.id ? `<button onclick="abrirFichaCorretor('${orgEsc(node.id)}')" class="flex-1 py-2 rounded-lg border border-slate-700 bg-slate-800 text-slate-200 text-[11px] font-bold hover:border-slate-500"><i class="fa-solid fa-address-card mr-1"></i>Ficha</button>` : ''}
+                    <button onclick="orgIrPainelCorretor(${orgEsc(JSON.stringify(nome))})" class="flex-1 py-2 rounded-lg border border-brand-500/40 bg-brand-600/20 text-brand-300 text-[11px] font-bold hover:bg-brand-600/30"><i class="fa-solid fa-chart-line mr-1"></i>Abrir no Painel</button>
+                </div>`);
+        }
+        // Raio-x da EQUIPE: mesmo painel do corretor, somando gerente + integrantes, com metas da
+        // equipe, e a lista de quem está parado (clique num integrante abre o raio-x dele).
+        function abrirRaioXEquipe(managerId) {
+            const manager = organograma.find(n => n.id === managerId && n.role === 'Gerente');
+            if (!isDiretor || !manager) return;
+            const membros = (orgEquipesRender.find(t => t.manager.id === manager.id) || {}).brokers || organograma.filter(n => n.parentId === manager.id);
+            const pessoas = [manager, ...membros], nomes = pessoas.map(p => p.name);
+            const nomeEq = manager.equipe || manager.name;
+            const metas = Object.fromEntries(['prMes', ...ORG_STATS_ITENS.map(x => x.meta)].map(m => [m, getMetaEquipe(nomeEq, m)]));
+            const cel = it => `<td class="${it.cls}" title="${it.d ? 'última: ' + it.d.toLocaleDateString('pt-BR') : 'sem registro'}"><b>${it.dias === null ? '—' : it.dias === 0 ? 'hoje' : it.dias + 'd'}</b></td>`;
+            const linhas = pessoas.map(p => ({ p, at: orgUltimasAtividades([p.name]) }))
+                .sort((x, y) => (y.at[3].dias ?? 9999) - (x.at[3].dias ?? 9999))
+                .map(({ p, at }) => `<tr onclick="abrirRaioXCorretor(${orgEsc(JSON.stringify(p.name))})" title="Abrir o raio-x de ${orgEsc(p.name)}">
+                    <td><span class="flex items-center gap-2 min-w-0">${corretorAvatarInner(p.name, 'h-6 w-6', 'text-[8px]')}<span class="truncate">${orgEsc(p.name)}</span>${p === manager ? '<span class="text-[9px] text-amber-400 font-bold">GER</span>' : ''}</span></td>
+                    ${[3, 1, 2, 0].map(i => cel(at[i])).join('')}</tr>`).join('');
+            orgRaioXAbrir(`<div class="flex items-center gap-3 pr-8">
+                    <div class="shrink-0">${corretorAvatarInner(manager.name, 'h-14 w-14', 'text-xs')}</div>
+                    <div class="min-w-0"><div class="text-base font-black text-white leading-tight">Equipe ${orgEsc(nomeEq)}</div>
+                        <div class="text-[12px] text-slate-400">Gerente: <b class="text-slate-300">${orgEsc(manager.name)}</b> · ${membros.length} ${membros.length === 1 ? 'integrante' : 'integrantes'}</div></div>
+                </div>
+                ${orgRaioXCorpo(nomes, metas, 'Equipe ' + nomeEq, true)}
+                <div class="orx-titulo"><i class="fa-solid fa-user-clock"></i>Quem está parado <span class="font-normal normal-case tracking-normal text-slate-600">· dias sem cada atividade · clique para abrir</span></div>
+                <div class="orx-tabela-wrap"><table class="orx-tabela"><thead><tr><th>Pessoa</th><th>Doc</th><th>Agend.</th><th>Visita</th><th>Prosp.</th></tr></thead><tbody>${linhas}</tbody></table></div>
+                <div class="flex gap-2 mt-4">
+                    <button onclick="orgIrPainelEquipe('${orgEsc(manager.id)}')" class="flex-1 py-2 rounded-lg border border-brand-500/40 bg-brand-600/20 text-brand-300 text-[11px] font-bold hover:bg-brand-600/30"><i class="fa-solid fa-chart-line mr-1"></i>Abrir equipe no Painel</button>
+                </div>`);
         }
         // Botão "ficha" no canto do cartão (só diretor): abre e-mail, telefone, nascimento e observações.
         // ===== CARTÃO COMPLETO NO ORGANOGRAMA (16/12/2026, só diretor) =====
@@ -632,6 +667,7 @@
             const dl = document.getElementById('orgTeamSugestoes');
             if (dl) dl.innerHTML = getOrgTeamNames().map(t => `<option value="${orgEsc(t)}"></option>`).join('');
             const teams = managers.map(n => ({manager:n, brokers:activeMembers.filter(b => b.role !== 'Gerente' && brokerManager(b) === n.id)}));
+            orgEquipesRender = teams;
             const totalBrokers = teams.reduce((sum,team) => sum + team.brokers.length,0);
             const stats = {orgStatManagers:managers.length, orgStatBrokers:totalBrokers, orgStatTotal:managers.length + totalBrokers};
             Object.entries(stats).forEach(([id,value]) => { const el=document.getElementById(id); if (el) el.textContent=value; });
@@ -706,7 +742,7 @@
                 const gestora = /a$/i.test(String(manager.name).split(' ')[0]) ? 'Gestora' : 'Gestor';
                 const addBtn = isDiretor ? `<button type="button" onclick="orgAdicionarNaEquipe('${orgEsc(manager.id)}')" class="og-add"><i class="fa-solid fa-plus mr-1.5"></i>Adicionar corretor</button>` : '';
                 return `<section class="org-team-group" style="--team-color:${color}"><article class="og-equipe${organogramaSelectedTeamId === manager.id ? ' org-team-selected' : ''}">
-                    <button type="button" class="og-equipe-topo" title="Abrir o painel desta equipe" onclick="selectOrgTeamCard('${orgEsc(manager.id)}')"><i class="fa-solid fa-people-group og-equipe-ico"></i><span class="min-w-0 flex-1 text-left"><span class="og-equipe-nome">${orgEsc(manager.equipe || 'Sem equipe')} (${brokers.length})</span><span class="og-equipe-gestor">${gestora}: ${orgEsc(manager.name)}${orgResumoPapeis(brokers)}</span></span><i class="fa-solid fa-chevron-right text-slate-400 text-xs"></i></button>
+                    <button type="button" class="og-equipe-topo" title="${isDiretor ? 'Ver o raio-x da equipe (dias sem atividade e funil)' : 'Abrir o painel desta equipe'}" onclick="${isDiretor ? 'abrirRaioXEquipe' : 'selectOrgTeamCard'}('${orgEsc(manager.id)}')"><i class="fa-solid fa-people-group og-equipe-ico"></i><span class="min-w-0 flex-1 text-left"><span class="og-equipe-nome">${orgEsc(manager.equipe || 'Sem equipe')} (${brokers.length})</span><span class="og-equipe-gestor">${gestora}: ${orgEsc(manager.name)}${orgResumoPapeis(brokers)}</span></span><i class="fa-solid fa-chevron-right text-slate-400 text-xs"></i></button>
                     <div class="og-membros">${brokers.length ? brokers.map(b => renderBroker(b, color)).join('') : `<div class="og-formacao"><i class="fa-solid fa-people-group"></i>Equipe em formação</div>`}${addBtn}</div>
                 </article></section>`;
             }).join('')}</div>` : '<p class="org-chart-empty text-xs text-slate-500 text-center py-8 px-4 rounded-xl border border-dashed border-slate-700">Adicione gerentes abaixo de você. Eles ficarão alinhados na mesma faixa.</p>';
