@@ -72,8 +72,17 @@
         function initOrgDashboardClicks() {
             const section = document.getElementById('organogramaSection'); if (!section || section.dataset.scopeClicksReady) return;
             section.dataset.scopeClicksReady = '1';
-            section.addEventListener('click', event => { const node = event.target.closest('[data-org-scope]'); if (node) selectOrgDashboardScope(node); });
-            section.addEventListener('keydown', event => { if (event.key !== 'Enter' && event.key !== ' ') return; const node = event.target.closest('[data-org-scope]'); if (node) { event.preventDefault(); selectOrgDashboardScope(node); } });
+            // Diretor: número do cartão → clientes; cartão completo do corretor → raio-x (dias sem + funil).
+            const acaoDiretor = event => {
+                if (!isDiretor) return false;
+                const stat = event.target.closest('[data-org-stat]');
+                if (stat) { abrirClientesOrgDoElemento(stat); return true; }
+                const card = event.target.closest('.og-membro-card');
+                if (card) { abrirRaioXCorretor(card.dataset.orgName); return true; }
+                return false;
+            };
+            section.addEventListener('click', event => { if (acaoDiretor(event)) return; const node = event.target.closest('[data-org-scope]'); if (node) selectOrgDashboardScope(node); });
+            section.addEventListener('keydown', event => { if (event.key !== 'Enter' && event.key !== ' ') return; if (acaoDiretor(event)) { event.preventDefault(); return; } const node = event.target.closest('[data-org-scope]'); if (node) { event.preventDefault(); selectOrgDashboardScope(node); } });
         }
         function setQuickRankingMode(mode) {
             quickRankingMode = mode === 'equipe' ? 'equipe' : 'corretor';
