@@ -284,3 +284,53 @@ body {
         .orx-tabela td:first-child { text-align:left; max-width:0; width:46%; }
         .orx-tabela tbody tr { cursor:pointer; } .orx-tabela tbody tr:hover { background:rgba(30,41,59,.8); }
         .orx-tabela td.orx-ok b { color:#4ade80; } .orx-tabela td.orx-atencao b { color:#facc15; } .orx-tabela td.orx-alerta b { color:#f87171; } .orx-tabela td.orx-nunca b { color:#475569; }
+
+        /* ===== ORGANOGRAMA SÓBRIO (16/12/2026) =====
+           Mesmas informações, visual profissional: superfícies neutras, sem brilho/neon; a cor da equipe
+           fica só numa faixa fina no topo da coluna. Cor de status só onde tem significado (Ativo,
+           "Sem sistema", produtividade). Cada corretor num cartão próprio, separado do outro. */
+        #organogramaSection .org-chart-root { background:#0f172a !important; border:1px solid #334155 !important; box-shadow:none !important; }
+        #organogramaSection .og-regional-tag { background:#1e293b; color:#e2e8f0; border:1px solid #334155; }
+        #organogramaSection .org-brand i { color:#94a3b8 !important; }
+        #organogramaSection .og-stats5 { box-shadow:none; border-color:#1e293b; }
+        #organogramaSection .og-stat-ico { color:#64748b; }
+        #organogramaSection .org-chart-root-connector { background:#334155; }
+        #organogramaSection .og-faixa::before { height:1px; background:#1e293b; }
+        #organogramaSection .og-faixa span { border:1px solid #334155; background:#0f172a; color:#cbd5e1; letter-spacing:.14em; }
+        #organogramaSection .og-faixa span i { color:#64748b; }
+        /* colunas (gerente e equipe) */
+        #organogramaSection .og-ger,#organogramaSection .og-equipe { border:1px solid #1e293b; border-top:3px solid var(--team-color); border-radius:.75rem; background:#0b1220; box-shadow:none; }
+        #organogramaSection .og-ger-foto img,#organogramaSection .og-ger-foto > div { border:2px solid #334155; box-shadow:none; }
+        #organogramaSection .og-ger-pessoa:hover,#organogramaSection .og-ger-pessoa.org-selected { transform:none; }
+        #organogramaSection .og-ger-pessoa.org-selected { outline:1px solid #475569; outline-offset:4px; }
+        #organogramaSection .og-chip { border:1px solid #334155; background:#0f172a; color:#e2e8f0; }
+        #organogramaSection .og-chip i { color:var(--team-color); }
+        #organogramaSection .og-equipe-topo { border-bottom:1px solid #1e293b; }
+        #organogramaSection .og-equipe-topo:hover { background:#111a2e; }
+        #organogramaSection .og-equipe-ico { color:var(--team-color); font-size:1rem; }
+        #organogramaSection .og-equipe-nome { letter-spacing:.06em; }
+        #organogramaSection .og-formacao i { color:#475569; }
+        #organogramaSection .og-add { border:1px dashed #334155; color:#94a3b8; }
+        #organogramaSection .og-add:hover { background:#111a2e; color:#e2e8f0; }
+        /* cada corretor num cartão separado */
+        #organogramaSection .og-membros { gap:.5rem; padding:.6rem; }
+        #organogramaSection .og-membro-wrap { border-bottom:0; }
+        #organogramaSection .og-membro { border:1px solid #1e293b; background:#0f172a; border-radius:.6rem; }
+        #organogramaSection .og-membro:hover { background:#131d33; border-color:#334155; }
+        #organogramaSection .og-membro.org-selected { background:#131d33; border-color:#64748b; }
+        #organogramaSection .og-membro-foto img,#organogramaSection .og-membro-foto > div { border:1.5px solid #334155; box-shadow:none; }
+        /* sistemas: etiquetas neutras; só "Sem sistema" mantém um alerta discreto */
+        #organogramaSection .og-membro-sis > span,#organogramaSection .og-ger-pessoa .flex-wrap > span { background:transparent !important; border:1px solid #334155 !important; color:#94a3b8 !important; font-weight:600; }
+        #organogramaSection .og-membro-sis > span.og-sis-alerta,#organogramaSection .og-ger-pessoa .flex-wrap > span.og-sis-alerta { border-color:rgba(245,158,11,.35) !important; color:#fcd34d !important; }
+        /* números: caixa neutra, zero apagado, quem produziu em destaque */
+        #organogramaSection .og-stats { background:#0b1220; border-color:#1e293b; }
+        #organogramaSection .og-stat + .og-stat { border-left-color:#1e293b; }
+        #organogramaSection .og-stat span,#organogramaSection .og-stat span i { color:#64748b; }
+        #organogramaSection .og-stat b.og-zero { color:#64748b; font-weight:600; }
+        #organogramaSection .og-stat[data-org-stat]:hover { background:#1e293b; }
+        #organogramaSection .og-stats-titulo { color:#64748b; }
+        /* rodapé da regional */
+        #organogramaSection .og-resumo { background:#0f172a; border-color:#1e293b; }
+        #organogramaSection .og-resumo-titulo i,#organogramaSection .og-resumo-item i { color:#64748b !important; }
+        #organogramaSection .og-resumo-btn { border:1px solid #334155; color:#e2e8f0; background:#111a2e; }
+        #organogramaSection .og-resumo-btn:hover { background:#1e293b; }
