@@ -155,6 +155,103 @@
                 renderOrganograma();
             }, err => console.warn('Dados dos corretores (nuvem):', err));
         }
+        // ===== CLIENTES POR NÚMERO + RAIO-X DO CORRETOR (16/12/2026, só diretor) =====
+        // Clicar num número do cartão abre o Detalhamento com os clientes (mesmos critérios do
+        // cartão: mês comercial em exibição, base inteira). Clicar no cartão do corretor abre o
+        // raio-x: há quantos dias está sem prospecção/agendamento/visita/doc/aprovação/venda e o
+        // funil dele no mês.
+        const orgEtapasFunil = () => [{ k: 'prospeccao', ico: 'fa-bullseye', rot: 'Prospecção' }, ...ORG_STATS_ITENS];
+        function orgLinhasEtapa(nomes, k) {
+            const chaves = new Set(nomes.map(orgPersonKey));
+            const dela = r => r && r.Corretor && chaves.has(orgPersonKey(r.Corretor));
+            const refD = currentRefDate, refA = currentRefDateAgenda || currentRefDate;
+            const refP = (typeof currentRefDateProspeccao !== 'undefined' && currentRefDateProspeccao) || currentRefDate;
+            if (k === 'prospeccao') return (prospeccaoDataset || []).filter(r => dela(r) && metricMatchesRef(r, '_MesComercialNorm', 'Cadastro', refP));
+            if (k === 'agendamentos') return (agendaDataset || []).filter(r => dela(r) && agendaMatchesRef(r, refA, 'agendamentos'));
+            if (k === 'compareceu') return (agendaDataset || []).filter(r => dela(r) && isCompareceu(r) && agendaMatchesRef(r, refA, 'compareceu'));
+            if (k === 'analises') return (dataset || []).filter(r => dela(r) && metricMatchesRef(r, 'Mês Cadastro', 'Data Cadastro', refD));
+            if (k === 'aprovacoes') return (dataset || []).filter(r => dela(r) && isAprovadoNoPeriodo(r, refD));
+            return (dataset || []).filter(r => dela(r) && isVendaGanhaReal(r) && metricMatchesRef(r, 'Mês Ganho', 'Data Ganho', refD));
+        }
+        function abrirClientesOrg(nomes, k, titulo) {
+            const et = orgEtapasFunil().find(x => x.k === k); if (!et) return;
+            const rows = orgLinhasEtapa(nomes, k);
+            const ref = k === 'prospeccao' ? ((typeof currentRefDateProspeccao !== 'undefined' && currentRefDateProspeccao) || currentRefDate) : (k === 'agendamentos' || k === 'compareceu') ? (currentRefDateAgenda || currentRefDate) : currentRefDate;
+            const rot = k === 'compareceu' ? 'Visitas' : k === 'analises' ? 'Pastas (análises)' : k === 'aprovacoes' ? 'Aprovações' : k === 'agendamentos' ? 'Agendamentos' : et.rot;
+            showDetailModal({
+                label1: nomes.length > 1 ? 'Equipe' : 'Corretor', label2: 'Etapa do Funil',
+                nome: titulo || nomes[0], dataStr: `${rot} — ${getMesName(ref.getMonth() + 1)}/${ref.getFullYear()}`,
+                rows, showCorretor: nomes.length > 1,
+                totalLabel: `${rows.length} ${rows.length === 1 ? 'cliente' : 'clientes'}`
+            });
+        }
+        function abrirClientesOrgDoElemento(el) {
+            const box = el.closest('[data-org-pessoas]'); if (!box || !isDiretor) return;
+            abrirClientesOrg(box.dataset.orgPessoas.split('|').filter(Boolean), el.dataset.orgStat, box.dataset.orgTitulo);
+        }
+        function fecharRaioXCorretor() { const m = document.getElementById('orgRaioXModal'); if (m) m.remove(); }
+        function orgIrPainelCorretor(nome) { fecharRaioXCorretor(); selectOrgDashboardScope({ dataset: { orgScope: 'broker', orgName: nome } }); }
+        function abrirRaioXCorretor(nome) {
+            if (!isDiretor || !nome) return;
+            fecharRaioXCorretor();
+            const node = organograma.find(n => orgPersonKey(n.name) === orgPersonKey(nome)) || { name: nome, role: 'Corretor' };
+            const gerente = node.role === 'Gerente' ? node : organograma.find(n => n.id === node.parentId);
+            const equipe = gerente && gerente.equipe ? gerente.equipe : '';
+            const k = orgPersonKey(nome), dele = r => r && r.Corretor && orgPersonKey(r.Corretor) === k;
+            const hoje = new Date(); hoje.setHours(23, 59, 59, 999);
+            const ultima = (rows, dataDe) => { let m = null; rows.forEach(r => { const d = parseDate(dataDe(r)); if (d && d <= hoje && (!m || d > m)) m = d; }); return m; };
+            const agenda = (agendaDataset || []).filter(dele), docs = (dataset || []).filter(dele);
+            // Limites de cor (dias): verde até o 1º, amarelo até o 2º, vermelho depois.
+            const itens = [
+                { rot: 'Prospecção', ico: 'fa-bullseye', d: ultima((prospeccaoDataset || []).filter(dele), r => r['Cadastro']), lim: [1, 3] },
+                { rot: 'Agendamento', ico: 'fa-calendar-days', d: ultima(agenda, r => agendaDateForMetric(r, 'agendamentos')), lim: [1, 3] },
+                { rot: 'Visita', ico: 'fa-eye', d: ultima(agenda.filter(isCompareceu), r => agendaDateForMetric(r, 'compareceu')), lim: [3, 7] },
+                { rot: 'Documentação', ico: 'fa-folder', d: ultima(docs, r => r['Data Cadastro']), lim: [1, 3] },
+                { rot: 'Aprovação', ico: 'fa-circle-check', d: ultima(docs.filter(r => isAprovado(r['Situação - Analise'])), dataAprovacaoEfetiva), lim: [7, 15] },
+                { rot: 'Venda', ico: 'fa-trophy', d: ultima(docs.filter(isVendaGanhaReal), r => r['Data Ganho']), lim: [15, 30] }
+            ];
+            const zero = new Date(); zero.setHours(0, 0, 0, 0);
+            const diasTile = it => {
+                if (!it.d) return `<div class="orx-dias orx-nunca"><i class="fa-solid ${it.ico}"></i><span>Sem ${it.rot.toLowerCase()}</span><b>nunca</b><small>sem registro na base</small></div>`;
+                const d0 = new Date(it.d); d0.setHours(0, 0, 0, 0);
+                const dias = Math.max(0, Math.round((zero - d0) / 86400000));
+                const cls = dias <= it.lim[0] ? 'orx-ok' : dias <= it.lim[1] ? 'orx-atencao' : 'orx-alerta';
+                return `<div class="orx-dias ${cls}"><i class="fa-solid ${it.ico}"></i><span>Sem ${it.rot.toLowerCase()}</span><b>${dias === 0 ? 'hoje' : dias === 1 ? '1 dia' : dias + ' dias'}</b><small>última: ${d0.toLocaleDateString('pt-BR')}</small></div>`;
+            };
+            const metas = orgMetasPessoa(nome);
+            const etapas = orgEtapasFunil().map(x => ({ ...x, n: orgLinhasEtapa([nome], x.k).length, meta: x.meta ? Number(metas[x.meta]) || 0 : 0 }));
+            const max = Math.max(1, ...etapas.map(e => e.n));
+            const funil = etapas.map((e, i) => {
+                const ant = i ? etapas[i - 1].n : 0;
+                const conv = i && ant ? Math.round(e.n / ant * 100) + '%' : i ? '—' : '';
+                const metaTxt = e.meta ? `<span class="orx-meta${e.n >= e.meta ? ' ok' : ''}">meta ${e.meta}</span>` :'<span class="orx-meta"></span>';
+                return `<button type="button" class="orx-etapa" onclick="abrirClientesOrg([${orgEsc(JSON.stringify(nome))}], '${e.k}', ${orgEsc(JSON.stringify(nome))})" title="Ver os clientes de ${e.rot}">
+                    <span class="orx-etapa-rot"><i class="fa-solid ${e.ico}"></i>${({ agendamentos: 'Agendamentos', analises: 'Pastas (docs)', aprovacoes: 'Aprovações' })[e.k] || e.rot}</span>
+                    <span class="orx-etapa-barra"><span style="width:${Math.max(e.n ? 6 : 0, e.n / max * 100)}%"></span></span>
+                    <span class="orx-etapa-n">${e.n}</span>${metaTxt}
+                    <span class="orx-etapa-conv" title="Conversão da etapa anterior">${conv}</span></button>`;
+            }).join('');
+            const refD = currentRefDate;
+            const html = `<div id="orgRaioXModal" class="fixed inset-0 z-[49] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4" onclick="if (event.target === this) fecharRaioXCorretor()">
+                <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-5 relative max-h-[calc(100vh-2rem)] overflow-y-auto">
+                    <button onclick="fecharRaioXCorretor()" class="absolute top-3 right-3 text-slate-400 hover:text-white h-8 w-8"><i class="fa-solid fa-xmark"></i></button>
+                    <div class="flex items-center gap-3 pr-8">
+                        <div class="shrink-0">${corretorAvatarInner(node.name, 'h-14 w-14', 'text-xs')}</div>
+                        <div class="min-w-0"><div class="text-base font-black text-white leading-tight">${orgEsc(node.name)}</div>
+                            <div class="text-[12px] text-slate-400">${orgEsc(node.role || 'Corretor')}${equipe ? ` · <b class="text-slate-300">${orgEsc(equipe)}</b>` : ''}${gerente && gerente !== node ? ` · ${orgEsc(gerente.name)}` : ''}</div>
+                            <div class="flex flex-wrap gap-1 mt-1">${orgSistemasBadges(node)}</div></div>
+                    </div>
+                    <div class="orx-titulo"><i class="fa-solid fa-hourglass-half"></i>Há quantos dias está sem…</div>
+                    <div class="orx-dias-grid">${itens.map(diasTile).join('')}</div>
+                    <div class="orx-titulo"><i class="fa-solid fa-filter"></i>Funil — ${getMesName(refD.getMonth() + 1)}/${refD.getFullYear()} <span class="font-normal normal-case tracking-normal text-slate-600">· clique numa etapa para ver os clientes</span></div>
+                    <div class="orx-funil">${funil}</div>
+                    <div class="flex gap-2 mt-4">
+                        ${node.id ? `<button onclick="abrirFichaCorretor('${orgEsc(node.id)}')" class="flex-1 py-2 rounded-lg border border-slate-700 bg-slate-800 text-slate-200 text-[11px] font-bold hover:border-slate-500"><i class="fa-solid fa-address-card mr-1"></i>Ficha</button>` : ''}
+                        <button onclick="orgIrPainelCorretor(${orgEsc(JSON.stringify(nome))})" class="flex-1 py-2 rounded-lg border border-brand-500/40 bg-brand-600/20 text-brand-300 text-[11px] font-bold hover:bg-brand-600/30"><i class="fa-solid fa-chart-line mr-1"></i>Abrir no Painel</button>
+                    </div>
+                </div></div>`;
+            document.body.insertAdjacentHTML('beforeend', html);
+        }
         // Botão "ficha" no canto do cartão (só diretor): abre e-mail, telefone, nascimento e observações.
         // ===== CARTÃO COMPLETO NO ORGANOGRAMA (16/12/2026, só diretor) =====
         // Cada pessoa mostra o mês comercial em exibição: Agendamentos, Visitas, Pastas (análises),
@@ -192,13 +289,14 @@
             const k = Object.keys(metasPorCorretor || {}).find(n => orgPersonKey(n) === orgPersonKey(nome));
             return (k && metasPorCorretor[k]) || {};
         }
-        function orgStatsHtml(s, metas) {
+        function orgStatsHtml(s, metas, pessoas, titulo) {
             s = s || {};
+            const alvo = pessoas && pessoas.length ? ` data-org-pessoas="${orgEsc(pessoas.join('|'))}" data-org-titulo="${orgEsc(titulo || pessoas[0])}"` : '';
             const comMeta = ORG_STATS_ITENS.filter(x => Number(metas[x.meta]) > 0);
             const rend = comMeta.length ? Math.round(comMeta.reduce((a, x) => a + Math.min(1, (s[x.k] || 0) / Number(metas[x.meta])), 0) / comMeta.length * 100) : null;
             const dica = comMeta.length ? comMeta.map(x => `${x.rot} ${s[x.k] || 0}/${metas[x.meta]}`).join(' · ') : 'Sem meta mensal cadastrada (Rankings → Metas por Corretor / por Equipe)';
             const cor = rend === null ? '#475569' : rend >= 70 ? '#22c55e' : rend >= 35 ? '#facc15' : '#f87171';
-            return `<div class="og-stats"><div class="og-stats-grid">${ORG_STATS_ITENS.map(x => `<div class="og-stat" title="${x.rot}: ${s[x.k] || 0}"><b>${s[x.k] || 0}</b><span><i class="fa-solid ${x.ico}"></i><em>${x.rot}</em></span></div>`).join('')}</div>
+            return `<div class="og-stats"${alvo}><div class="og-stats-grid">${ORG_STATS_ITENS.map(x => `<div class="og-stat"${alvo ? ` data-org-stat="${x.k}" role="button" tabindex="0"` : ''} title="${x.rot}: ${s[x.k] || 0}${alvo ? ' — clique para ver os clientes' : ''}"><b>${s[x.k] || 0}</b><span><i class="fa-solid ${x.ico}"></i><em>${x.rot}</em></span></div>`).join('')}</div>
                 <div class="og-rend" title="${orgEsc(dica)}"><span>Rend.</span><div class="og-barra og-barra-rend"><span style="width:${rend || 0}%;background:${cor}"></span></div><b style="color:${rend === null ? '#64748b' : cor}">${rend === null ? 'sem meta' : rend + '%'}</b></div></div>`;
         }
 
@@ -584,10 +682,10 @@
             const somaStats = pessoas => { const t = {}; pessoas.forEach(p => { const s = statsOrg[orgPersonKey(p.name)] || {}; ORG_STATS_ITENS.forEach(x => { t[x.k] = (t[x.k] || 0) + (s[x.k] || 0); }); }); return t; };
             const metasEquipe = eq => Object.fromEntries(ORG_STATS_ITENS.map(x => [x.meta, eq ? getMetaEquipe(eq, x.meta) : 0]));
             // Diretor: cartão completo (foto grande, sistemas, números do mês e rendimento).
-            const renderBrokerCard = (broker, color) => `<div class="og-membro-wrap"><article data-org-scope="broker" data-org-name="${orgEsc(broker.name)}" role="button" tabindex="0" title="Ver indicadores de ${orgEsc(broker.name)}" class="og-membro og-membro-card${orgDashboardScope?.kind === 'broker' && orgPersonKey(orgDashboardScope.name) === orgPersonKey(broker.name) ? ' org-selected' : ''}" style="--team-color:${color}">
+            const renderBrokerCard = (broker, color) => `<div class="og-membro-wrap"><article data-org-scope="broker" data-org-name="${orgEsc(broker.name)}" role="button" tabindex="0" title="Ver o raio-x de ${orgEsc(broker.name)} (dias sem atividade e funil)" class="og-membro og-membro-card${orgDashboardScope?.kind === 'broker' && orgPersonKey(orgDashboardScope.name) === orgPersonKey(broker.name) ? ' org-selected' : ''}" style="--team-color:${color}">
                 <div class="flex items-center gap-2 w-full min-w-0"><span class="og-membro-foto og-membro-foto-g shrink-0">${corretorAvatarInner(broker.name,'h-8 w-8','text-[10px]')}</span><span class="min-w-0 flex-1"><span class="og-membro-nome">${orgEsc(broker.name)}</span><span class="og-membro-papel">${orgEsc(broker.role || 'Corretor')} <i class="og-ativo-ponto" title="Ativo"></i>${orgFichaBotao(broker)}</span></span></div>
                 <span class="og-membro-sis w-full">${orgSistemasBadges(broker)}</span>
-                ${orgStatsHtml(statsOrg[orgPersonKey(broker.name)], orgMetasPessoa(broker.name))}</article>${renderEdit(broker, color)}</div>`;
+                ${orgStatsHtml(statsOrg[orgPersonKey(broker.name)], orgMetasPessoa(broker.name), [broker.name], broker.name)}</article>${renderEdit(broker, color)}</div>`;
             const renderBroker = (broker, color) => isDiretor ? renderBrokerCard(broker, color) : `<div class="og-membro-wrap"><article data-org-scope="broker" data-org-name="${orgEsc(broker.name)}" role="button" tabindex="0" title="Ver indicadores de ${orgEsc(broker.name)}" class="og-membro${orgDashboardScope?.kind === 'broker' && orgPersonKey(orgDashboardScope.name) === orgPersonKey(broker.name) ? ' org-selected' : ''}" style="--team-color:${color}"><span class="og-membro-foto shrink-0">${corretorAvatarInner(broker.name,'h-9 w-9','text-[9px]')}</span><span class="min-w-0 flex-1"><span class="og-membro-nome">${orgEsc(broker.name)}</span><span class="og-membro-papel">${orgEsc(broker.role || 'Corretor')}</span><span class="og-membro-sis">${orgSistemasBadges(broker)}</span></span><span class="og-ativo">Ativo</span>${orgFichaBotao(broker)}</article>${renderEdit(broker, color)}</div>`;
             const faixa = (ico, txt) => `<div class="og-faixa"><span><i class="fa-solid ${ico}"></i>${txt}</span></div>`;
             tree.innerHTML = managers.length ? `${faixa('fa-people-group', 'Gestores (gerentes de equipe)')}<div class="org-chart-manager-grid">${teams.map(({manager,brokers},i) => {
@@ -601,7 +699,7 @@
                     <div class="og-linha" title="${pr.n} de ${pr.total} (gerente incluído) com venda no mês comercial"><i class="fa-solid fa-chart-simple"></i>Produtividade: <b>${pr.pct}%</b></div>
                     <div class="og-barra"><span style="width:${pr.pct}%;background:${barra}"></span></div>
                     <div class="flex flex-wrap justify-center gap-1 mt-2">${orgSistemasBadges(manager)}</div>
-                    ${isDiretor ? `<div class="og-stats-titulo">Equipe no mês</div>${orgStatsHtml(somaStats([manager, ...brokers]), metasEquipe(manager.equipe))}` : ''}
+                    ${isDiretor ? `<div class="og-stats-titulo">Equipe no mês</div>${orgStatsHtml(somaStats([manager, ...brokers]), metasEquipe(manager.equipe), [manager, ...brokers].map(p => p.name), 'Equipe ' + (manager.equipe || manager.name))}` : ''}
                 </div>${renderEdit(manager, color)}</article></section>`;
             }).join('')}</div>${faixa('fa-people-group', 'Composição das equipes')}<div class="org-chart-team-grid">${teams.map(({manager,brokers},i) => {
                 const color = orgCorGerente(manager, i);
