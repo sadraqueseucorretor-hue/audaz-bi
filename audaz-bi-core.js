@@ -106,7 +106,7 @@
             if (node) {
                 node.sistemas = [...new Set([...marcados, k])];
                 node.sistema = 'com';
-                orgEditAberto = nodeId;
+                orgEditAberto = nodeId; orgEditRecarregar = true;
                 saveOrganograma(); // também envia a lista de sistemas (pushCloudSettings)
             } else salvarSistemasCorretor();
             if (typeof showToast === 'function') showToast(existente ? `${existente.nome} já existia — marcado.` : `Sistema "${nome}" adicionado.`);
@@ -118,7 +118,7 @@
             const usando = organograma.filter(n => Array.isArray(n.sistemas) && n.sistemas.includes(k)).length;
             if (!confirm(`Tirar "${x.nome}" da lista de sistemas?${usando ? `\n\n${usando} pessoa(s) estão marcadas com ele — a etiqueta some dos cartões (se voltar a adicionar com o mesmo nome, reaparece).` : ''}`)) return;
             SISTEMAS_CORRETOR.splice(SISTEMAS_CORRETOR.indexOf(x), 1);
-            if (nodeId) orgEditAberto = nodeId;
+            if (nodeId) { orgEditAberto = nodeId; orgEditRecarregar = true; }
             salvarSistemasCorretor();
             renderOrganograma();
         }
@@ -342,10 +342,36 @@
             const mes = d.nasc ? +String(d.nasc).split('-')[1] === new Date().getMonth() + 1 : false;
             return `<button type="button" class="org-ficha-btn${tem ? ' tem' : ''}" onclick="event.stopPropagation(); abrirFichaCorretor('${orgEsc(node.id)}')" title="${tem ? 'Ver e-mail, telefone e informações' : 'Sem dados cadastrados — clique para ver'}"><i class="fa-solid fa-address-card"></i>${mes ? '<span class="org-ficha-niver" title="Aniversário este mês">🎂</span>' : ''}</button>`;
         }
-        function fecharFichaCorretor() { const m = document.getElementById('orgFichaModal'); if (m) m.remove(); }
+        function fecharFichaCorretor() { const m = document.getElementById('orgFichaModal'); if (m) { if (m.dataset.editando && orgEditAberto === m.dataset.editando) orgEditAberto = null; m.remove(); } }
+        let orgEditForms = {}, orgEditRecarregar = false;
+        // Formulário de cadastro (nome, foto, equipe, sistemas, dados pessoais, desativar/remover)
+        // dentro da ficha. Ações que redesenham o organograma (novo sistema, ordem) atualizam o form.
+        function abrirEdicaoNaFicha(id) {
+            const node = organograma.find(n => n.id === id); if (!node || !isDiretor) return;
+            if (!orgEditForms[id]) { showToast('Essa pessoa não está no organograma ativo.', true); return; }
+            if (!document.getElementById('orgFichaModal')) abrirFichaCorretor(id);
+            const m = document.getElementById('orgFichaModal'); if (!m) return;
+            m.dataset.editando = id; orgEditAberto = id;
+            const box = m.querySelector('.org-ficha-caixa');
+            box.innerHTML = `<button onclick="fecharFichaCorretor()" class="absolute top-3 right-3 text-slate-400 hover:text-white h-8 w-8"><i class="fa-solid fa-xmark"></i></button>
+                <div class="flex items-center gap-3 pr-8 mb-1"><div class="shrink-0">${corretorAvatarInner(node.name, 'h-10 w-10', 'text-[10px]')}</div>
+                    <div class="min-w-0"><div class="text-sm font-black text-white leading-tight">Editar cadastro</div><div class="text-[12px] text-slate-400 truncate">${orgEsc(node.name)}</div></div>
+                    <button onclick="abrirFichaCorretor('${orgEsc(id)}')" class="ml-auto shrink-0 text-[11px] text-slate-400 hover:text-white"><i class="fa-solid fa-arrow-left mr-1"></i>Voltar</button></div>
+                <div class="org-ficha-form">${orgEditForms[id]}</div>`;
+        }
+        function orgAtualizarEdicaoNaFicha() {
+            const m = document.getElementById('orgFichaModal'); if (!m || !m.dataset.editando) return;
+            const id = m.dataset.editando, node = organograma.find(n => n.id === id);
+            if (!node || orgPessoaInativa(node.name) || !orgEditForms[id]) { m.remove(); if (orgEditAberto === id) orgEditAberto = null; return; }
+            // Só recarrega o formulário quando a própria edição pediu (novo sistema, ordem); a atualização
+            // automática dos dados não pode apagar o que está sendo digitado.
+            if (!orgEditRecarregar) return;
+            orgEditRecarregar = false;
+            const form = m.querySelector('.org-ficha-form'); if (form) form.innerHTML = orgEditForms[id];
+        }
         function abrirFichaCorretor(id) {
             const node = organograma.find(n => n.id === id); if (!node || !isDiretor) return;
-            fecharFichaCorretor();
+            fecharFichaCorretor(); orgEditAberto = null;
             const d = dadosCorretores[orgPersonKey(node.name)] || {};
             const gerente = node.role === 'Gerente' ? node : organograma.find(n => n.id === node.parentId);
             const equipe = gerente && gerente.equipe ? gerente.equipe : '';
@@ -364,7 +390,7 @@
             const copiar = v => btn('fa-regular fa-copy', 'Copiar', `onclick="copiarFichaCampo(this, '${orgEsc(String(v).replace(/'/g, "\\'"))}')"`);
             const textoTudo = [node.name, `${node.role || 'Corretor'}${equipe ? ' · ' + equipe : ''}`, d.tel && `Telefone: ${d.tel}`, d.email && `E-mail: ${d.email}`, d.nasc && `Nascimento: ${d.nasc.split('-').reverse().join('/')}`].filter(Boolean).join('\n');
             const html = `<div id="orgFichaModal" class="fixed inset-0 z-[80] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4" onclick="if (event.target === this) fecharFichaCorretor()">
-                <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-5 relative max-h-[calc(100vh-2rem)] overflow-y-auto">
+                <div class="w-full org-ficha-caixa max-w-md bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-5 relative max-h-[calc(100vh-2rem)] overflow-y-auto">
                     <button onclick="fecharFichaCorretor()" class="absolute top-3 right-3 text-slate-400 hover:text-white h-8 w-8"><i class="fa-solid fa-xmark"></i></button>
                     <div class="flex items-center gap-3 pr-8">
                         <div class="shrink-0">${corretorAvatarInner(node.name, 'h-14 w-14', 'text-xs')}</div>
@@ -380,7 +406,7 @@
                     </div>
                     <div class="flex gap-2 mt-4">
                         <button onclick="copiarFichaCampo(this, ${orgEsc(JSON.stringify(textoTudo))})" class="flex-1 py-2 rounded-lg border border-slate-700 bg-slate-800 text-slate-200 text-[11px] font-bold hover:border-slate-500"><i class="fa-regular fa-copy mr-1"></i>Copiar ficha</button>
-                        <button onclick="editarFichaCorretor('${orgEsc(node.id)}')" class="flex-1 py-2 rounded-lg border border-brand-500/40 bg-brand-600/20 text-brand-300 text-[11px] font-bold hover:bg-brand-600/30"><i class="fa-solid fa-pen mr-1"></i>Editar dados</button>
+                        <button onclick="editarFichaCorretor('${orgEsc(node.id)}')" class="flex-1 py-2 rounded-lg border border-brand-500/40 bg-brand-600/20 text-brand-300 text-[11px] font-bold hover:bg-brand-600/30"><i class="fa-solid fa-pen mr-1"></i>Editar cadastro</button>
                     </div>
                     <div class="text-[10px] text-slate-600 mt-3 text-center"><i class="fa-solid fa-lock mr-1"></i>Dados protegidos — visíveis só com login de diretor</div>
                 </div></div>`;
@@ -390,12 +416,7 @@
             const ok = () => { const o = el.innerHTML; el.innerHTML = '<i class="fa-solid fa-check"></i>' + (el.textContent.trim() ? ' Copiado' : ''); setTimeout(() => { el.innerHTML = o; }, 1200); };
             if (navigator.clipboard) navigator.clipboard.writeText(txt).then(ok).catch(() => {}); else ok();
         }
-        function editarFichaCorretor(id) {
-            fecharFichaCorretor();
-            const el = document.getElementById(`orgEmail-${id}`); if (!el) return;
-            const det = el.closest('details'); if (det) det.open = true;
-            el.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => el.focus(), 300);
-        }
+        function editarFichaCorretor(id) { abrirEdicaoNaFicha(id); }
         document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('orgFichaModal')) fecharFichaCorretor(); });
 
         function orgEsc(v) { return String(v || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -456,7 +477,7 @@
             const i = visiveis.findIndex(n => n.id === id), j = i + dir;
             if (i < 0 || j < 0 || j >= visiveis.length) return;
             [visiveis[i].ordem, visiveis[j].ordem] = [visiveis[j].ordem, visiveis[i].ordem];
-            orgEditAberto = id;
+            orgEditAberto = id; orgEditRecarregar = true;
             saveOrganograma();
         }
         // Renomear só quem ainda não tem produção: o nome de quem já produziu vem da planilha e é
@@ -708,7 +729,10 @@
                         <div class="grid grid-cols-1 gap-0"><label class="block text-[9px] text-slate-500 mt-1">Telefone<input type="tel" id="orgTel-${orgEsc(node.id)}" value="${orgEsc(dd.tel)}" placeholder="(85) 99999-9999" class="${inp}"></label>
                         <label class="block text-[9px] text-slate-500 mt-1">Nascimento<input type="date" id="orgNasc-${orgEsc(node.id)}" value="${orgEsc(dd.nasc)}" class="${inp}"></label></div>
                         <label class="block text-[9px] text-slate-500 mt-1">Informações adicionais<textarea id="orgObs-${orgEsc(node.id)}" rows="2" placeholder="CRECI, endereço, observações…" class="${inp} resize-y">${orgEsc(dd.obs)}</textarea></label></div>`;
-                return `<details class="org-node-edit" ${orgEditAberto === node.id ? 'open' : ''} ontoggle="if (this.open) orgEditAberto = '${eid}'; else if (orgEditAberto === '${eid}') orgEditAberto = null;"><summary>Editar cadastro</summary>${nomeControl}${fotoControl}${parentControl}${systemControl}<div class="flex flex-wrap justify-end gap-1.5 mt-2"><button onclick="saveOrgMember('${eid}')" class="diretor-locked px-3 py-1.5 bg-brand-600/20 text-brand-300 border border-brand-500/30 rounded-lg text-[10px] font-bold">Salvar</button><button onclick="desativarOrgMember('${eid}')" class="diretor-locked px-3 py-1.5 text-amber-300 border border-amber-500/25 rounded-lg text-[10px] font-bold">Desativar</button><button onclick="removeOrgMember('${eid}')" class="diretor-locked px-3 py-1.5 text-rose-300 border border-rose-500/20 rounded-lg text-[10px] font-bold">Remover</button></div></details>`;
+                // Sem "Editar cadastro" no cartão (pedido 16/12/2026): o formulário fica guardado e abre
+                // dentro da ficha (botão de ficha → Editar cadastro).
+                orgEditForms[node.id] = `${nomeControl}${fotoControl}${parentControl}${systemControl}<div class="flex flex-wrap justify-end gap-1.5 mt-3"><button onclick="saveOrgMember('${eid}')" class="diretor-locked px-3 py-1.5 bg-brand-600/20 text-brand-300 border border-brand-500/30 rounded-lg text-[10px] font-bold">Salvar</button><button onclick="desativarOrgMember('${eid}')" class="diretor-locked px-3 py-1.5 text-amber-300 border border-amber-500/25 rounded-lg text-[10px] font-bold">Desativar</button><button onclick="removeOrgMember('${eid}')" class="diretor-locked px-3 py-1.5 text-rose-300 border border-rose-500/20 rounded-lg text-[10px] font-bold">Remover</button></div>`;
+                return '';
             };
             // Visual (26/11/2026, modelo do usuário): cards "neon" na cor da equipe, faixas douradas,
             // composição compacta com "Adicionar corretor" por equipe e barra-resumo da regional.
@@ -764,6 +788,7 @@
             const sync = document.getElementById('organogramaSyncLabel'); if (sync) sync.textContent = `${managers.length + totalBrokers} pessoas ativas exibidas`;
             renderOrgInativos(inativos);
             const box = document.getElementById('orgTransferirBox'); if (box && !box.classList.contains('hidden')) renderOrgTransferir();
+            orgAtualizarEdicaoNaFicha();
         }
         // "+ Adicionar corretor" dentro do card da equipe: já deixa o cadastro apontado pra ela.
         function orgAdicionarNaEquipe(managerId) {
@@ -820,7 +845,7 @@
         }
         // Salvar fecha o "Editar cadastro" (pedido 15/12/2026): o redesenho do saveOrganograma só
         // reabre o painel que estiver em orgEditAberto.
-        function fecharEdicaoOrg(id) { if (orgEditAberto === id) orgEditAberto = null; }
+        function fecharEdicaoOrg(id) { if (orgEditAberto === id) orgEditAberto = null; fecharFichaCorretor(); }
         function saveOrgMember(id) {
             if (!isDiretor) return;
             const node = organograma.find(n => n.id === id); if (!node) return;
