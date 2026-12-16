@@ -79,6 +79,8 @@
                 if (stat) { abrirClientesOrgDoElemento(stat); return true; }
                 const card = event.target.closest('.og-membro-card');
                 if (card) { abrirRaioXCorretor(card.dataset.orgName); return true; }
+                const ger = event.target.closest('[data-org-scope="team"]');
+                if (ger) { abrirRaioXEquipe(ger.dataset.orgManagerId); return true; }
                 return false;
             };
             section.addEventListener('click', event => { if (acaoDiretor(event)) return; const node = event.target.closest('[data-org-scope]'); if (node) selectOrgDashboardScope(node); });
