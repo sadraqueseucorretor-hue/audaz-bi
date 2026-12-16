@@ -197,9 +197,9 @@
             const comMeta = ORG_STATS_ITENS.filter(x => Number(metas[x.meta]) > 0);
             const rend = comMeta.length ? Math.round(comMeta.reduce((a, x) => a + Math.min(1, (s[x.k] || 0) / Number(metas[x.meta])), 0) / comMeta.length * 100) : null;
             const dica = comMeta.length ? comMeta.map(x => `${x.rot} ${s[x.k] || 0}/${metas[x.meta]}`).join(' · ') : 'Sem meta mensal cadastrada (Rankings → Metas por Corretor / por Equipe)';
-            return `<div class="og-stats"><div class="og-stats-grid">${ORG_STATS_ITENS.map(x => `<div class="og-stat"><i class="fa-solid ${x.ico}${x.k === 'vendas' ? ' text-amber-400' : ''}"></i><b>${s[x.k] || 0}</b><span>${x.k === 'vendas' && s.vendas === 1 ? 'Venda' : x.rot}</span></div>`).join('')}</div>
-                <div class="og-rend" title="${orgEsc(dica)}">Rendimento: <b>${rend === null ? '<span class="text-slate-500 font-semibold">sem meta</span>' : rend + '%'}</b></div>
-                <div class="og-barra og-barra-rend"><span style="width:${rend || 0}%"></span></div></div>`;
+            const cor = rend === null ? '#475569' : rend >= 70 ? '#22c55e' : rend >= 35 ? '#facc15' : '#f87171';
+            return `<div class="og-stats"><div class="og-stats-grid">${ORG_STATS_ITENS.map(x => `<div class="og-stat" title="${x.rot}: ${s[x.k] || 0}"><b>${s[x.k] || 0}</b><span><i class="fa-solid ${x.ico}"></i><em>${x.rot}</em></span></div>`).join('')}</div>
+                <div class="og-rend" title="${orgEsc(dica)}"><span>Rend.</span><div class="og-barra og-barra-rend"><span style="width:${rend || 0}%;background:${cor}"></span></div><b style="color:${rend === null ? '#64748b' : cor}">${rend === null ? 'sem meta' : rend + '%'}</b></div></div>`;
         }
 
         function orgFichaBotao(node) {
@@ -585,8 +585,8 @@
             const metasEquipe = eq => Object.fromEntries(ORG_STATS_ITENS.map(x => [x.meta, eq ? getMetaEquipe(eq, x.meta) : 0]));
             // Diretor: cartão completo (foto grande, sistemas, números do mês e rendimento).
             const renderBrokerCard = (broker, color) => `<div class="og-membro-wrap"><article data-org-scope="broker" data-org-name="${orgEsc(broker.name)}" role="button" tabindex="0" title="Ver indicadores de ${orgEsc(broker.name)}" class="og-membro og-membro-card${orgDashboardScope?.kind === 'broker' && orgPersonKey(orgDashboardScope.name) === orgPersonKey(broker.name) ? ' org-selected' : ''}" style="--team-color:${color}">
-                <div class="flex items-center gap-2.5 w-full min-w-0"><span class="og-membro-foto og-membro-foto-g shrink-0">${corretorAvatarInner(broker.name,'h-14 w-14','text-xs')}</span><span class="min-w-0 flex-1"><span class="og-membro-nome">${orgEsc(broker.name)}</span><span class="og-membro-papel">${orgEsc(broker.role || 'Corretor')}</span><span class="og-ativo inline-block mt-1">Ativo</span></span>${orgFichaBotao(broker)}</div>
-                <span class="og-membro-sis justify-center w-full">${orgSistemasBadges(broker)}</span>
+                <div class="flex items-center gap-2 w-full min-w-0"><span class="og-membro-foto og-membro-foto-g shrink-0">${corretorAvatarInner(broker.name,'h-8 w-8','text-[10px]')}</span><span class="min-w-0 flex-1"><span class="og-membro-nome">${orgEsc(broker.name)}</span><span class="og-membro-papel">${orgEsc(broker.role || 'Corretor')} <i class="og-ativo-ponto" title="Ativo"></i>${orgFichaBotao(broker)}</span></span></div>
+                <span class="og-membro-sis w-full">${orgSistemasBadges(broker)}</span>
                 ${orgStatsHtml(statsOrg[orgPersonKey(broker.name)], orgMetasPessoa(broker.name))}</article>${renderEdit(broker, color)}</div>`;
             const renderBroker = (broker, color) => isDiretor ? renderBrokerCard(broker, color) : `<div class="og-membro-wrap"><article data-org-scope="broker" data-org-name="${orgEsc(broker.name)}" role="button" tabindex="0" title="Ver indicadores de ${orgEsc(broker.name)}" class="og-membro${orgDashboardScope?.kind === 'broker' && orgPersonKey(orgDashboardScope.name) === orgPersonKey(broker.name) ? ' org-selected' : ''}" style="--team-color:${color}"><span class="og-membro-foto shrink-0">${corretorAvatarInner(broker.name,'h-9 w-9','text-[9px]')}</span><span class="min-w-0 flex-1"><span class="og-membro-nome">${orgEsc(broker.name)}</span><span class="og-membro-papel">${orgEsc(broker.role || 'Corretor')}</span><span class="og-membro-sis">${orgSistemasBadges(broker)}</span></span><span class="og-ativo">Ativo</span>${orgFichaBotao(broker)}</article>${renderEdit(broker, color)}</div>`;
             const faixa = (ico, txt) => `<div class="og-faixa"><span><i class="fa-solid ${ico}"></i>${txt}</span></div>`;
