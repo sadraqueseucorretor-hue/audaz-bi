@@ -291,9 +291,8 @@
         // ===== CARTÃO COMPLETO NO ORGANOGRAMA (16/12/2026, só diretor) =====
         // Cada pessoa mostra o mês comercial em exibição: Agendamentos, Visitas, Pastas (análises),
         // Aprovações e Vendas — mesmos critérios do Painel do Corretor, mas sobre a base inteira
-        // (sem os filtros do topo). Rendimento = média de (feito ÷ meta mensal, até 100%) nas etapas
-        // que têm meta: meta individual (Metas por Corretor) na pessoa; meta da equipe no gerente,
-        // cujo cartão soma a equipe toda (ele incluído).
+        // (sem os filtros do topo). O cartão do gerente soma a equipe toda (ele incluído).
+        // "Rendimento" saiu dos cartões a pedido (16/12/2026); as metas seguem no raio-x.
         const ORG_STATS_ITENS = [
             { k: 'agendamentos', meta: 'agMes', ico: 'fa-calendar-days', rot: 'Agend.' },
             { k: 'compareceu', meta: 'coMes', ico: 'fa-eye', rot: 'Visitas' },
@@ -327,12 +326,7 @@
         function orgStatsHtml(s, metas, pessoas, titulo) {
             s = s || {};
             const alvo = pessoas && pessoas.length ? ` data-org-pessoas="${orgEsc(pessoas.join('|'))}" data-org-titulo="${orgEsc(titulo || pessoas[0])}"` : '';
-            const comMeta = ORG_STATS_ITENS.filter(x => Number(metas[x.meta]) > 0);
-            const rend = comMeta.length ? Math.round(comMeta.reduce((a, x) => a + Math.min(1, (s[x.k] || 0) / Number(metas[x.meta])), 0) / comMeta.length * 100) : null;
-            const dica = comMeta.length ? comMeta.map(x => `${x.rot} ${s[x.k] || 0}/${metas[x.meta]}`).join(' · ') : 'Sem meta mensal cadastrada (Rankings → Metas por Corretor / por Equipe)';
-            const cor = rend === null ? '#475569' : rend >= 70 ? '#22c55e' : rend >= 35 ? '#facc15' : '#f87171';
-            return `<div class="og-stats"${alvo}><div class="og-stats-grid">${ORG_STATS_ITENS.map(x => `<div class="og-stat"${alvo ? ` data-org-stat="${x.k}" role="button" tabindex="0"` : ''} title="${x.rot}: ${s[x.k] || 0}${alvo ? ' — clique para ver os clientes' : ''}"><b>${s[x.k] || 0}</b><span><i class="fa-solid ${x.ico}"></i><em>${x.rot}</em></span></div>`).join('')}</div>
-                <div class="og-rend" title="${orgEsc(dica)}"><span>Rend.</span><div class="og-barra og-barra-rend"><span style="width:${rend || 0}%;background:${cor}"></span></div><b style="color:${rend === null ? '#64748b' : cor}">${rend === null ? 'sem meta' : rend + '%'}</b></div></div>`;
+            return `<div class="og-stats"${alvo}><div class="og-stats-grid">${ORG_STATS_ITENS.map(x => `<div class="og-stat"${alvo ? ` data-org-stat="${x.k}" role="button" tabindex="0"` : ''} title="${x.rot}: ${s[x.k] || 0}${alvo ? ' — clique para ver os clientes' : ''}"><b>${s[x.k] || 0}</b><span><i class="fa-solid ${x.ico}"></i><em>${x.rot}</em></span></div>`).join('')}</div></div>`;
         }
 
         function orgFichaBotao(node) {
