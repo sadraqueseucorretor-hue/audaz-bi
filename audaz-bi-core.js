@@ -126,7 +126,7 @@
             const lista = Array.isArray(node.sistemas) ? node.sistemas : [];
             const chip = (txt, cor) => `<span class="inline-flex px-1.5 py-0.5 rounded-full text-[9px] font-bold border ${cor}">${txt}</span>`;
             if (lista.length) return SISTEMAS_CORRETOR.filter(x => lista.includes(x.k)).map(x => chip(x.nome, x.cor)).join('');
-            if (node.sistema === 'sem') return chip('Sem sistema', 'text-amber-300 bg-amber-500/10 border-transparent');
+            if (node.sistema === 'sem') return chip('Sem sistema', 'og-sis-alerta text-amber-300 bg-amber-500/10 border-transparent');
             if (node.sistema === 'com') return chip('Com sistema (definir quais)', 'text-emerald-300 bg-emerald-500/10 border-transparent');
             return chip('Sistema não definido', 'text-slate-400 bg-slate-500/10 border-transparent');
         }
@@ -326,7 +326,7 @@
         function orgStatsHtml(s, metas, pessoas, titulo) {
             s = s || {};
             const alvo = pessoas && pessoas.length ? ` data-org-pessoas="${orgEsc(pessoas.join('|'))}" data-org-titulo="${orgEsc(titulo || pessoas[0])}"` : '';
-            return `<div class="og-stats"${alvo}><div class="og-stats-grid">${ORG_STATS_ITENS.map(x => `<div class="og-stat"${alvo ? ` data-org-stat="${x.k}" role="button" tabindex="0"` : ''} title="${x.rot}: ${s[x.k] || 0}${alvo ? ' — clique para ver os clientes' : ''}"><b>${s[x.k] || 0}</b><span><i class="fa-solid ${x.ico}"></i><em>${x.rot}</em></span></div>`).join('')}</div></div>`;
+            return `<div class="og-stats"${alvo}><div class="og-stats-grid">${ORG_STATS_ITENS.map(x => `<div class="og-stat"${alvo ? ` data-org-stat="${x.k}" role="button" tabindex="0"` : ''} title="${x.rot}: ${s[x.k] || 0}${alvo ? ' — clique para ver os clientes' : ''}"><b${s[x.k] ? '' : ' class="og-zero"'}>${s[x.k] || 0}</b><span><i class="fa-solid ${x.ico}"></i><em>${x.rot}</em></span></div>`).join('')}</div></div>`;
         }
 
         function orgFichaBotao(node) {
