@@ -225,3 +225,28 @@ body {
         .painel-nav-btn.painel-aba-ativa { color:#fff; background:#1e293b; border-color:#334155; }
         .painel-resumo-item { display:flex; flex-direction:column; justify-content:center; min-width:0; }
         .painel-resumo-rotulo { font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:.08em; color:#64748b; }
+
+        /* Cartão completo do organograma (só diretor, 16/12/2026) */
+        .og-membro.og-membro-card { flex-direction:column; align-items:stretch; gap:.45rem; padding:.6rem .5rem; }
+        .og-membro-card .og-membro-nome { font-size:.88rem; }
+        .og-membro-card .og-membro-papel { font-size:.7rem; color:#94a3b8; }
+        .og-membro-foto-g img,.og-membro-foto-g > div { border-width:2px; box-shadow:0 0 0 2px color-mix(in srgb,var(--team-color) 35%,transparent); }
+        .og-stats { border-top:1px solid rgba(51,65,85,.7); padding-top:.45rem; }
+        .og-stats-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); }
+        .og-stat { display:flex; flex-direction:column; align-items:center; gap:.1rem; padding:.1rem 0; color:#cbd5e1; }
+        .og-stat + .og-stat { border-left:1px solid rgba(51,65,85,.6); }
+        .og-stat i { font-size:.72rem; color:#94a3b8; }
+        .og-stat b { font-size:.95rem; color:#f8fafc; line-height:1.1; }
+        .og-stat span { font-size:.58rem; color:#94a3b8; white-space:nowrap; }
+        .og-rend { margin-top:.45rem; font-size:.72rem; color:#cbd5e1; border-top:1px solid rgba(51,65,85,.7); padding-top:.4rem; }
+        .og-barra-rend span { background:linear-gradient(90deg,color-mix(in srgb,var(--team-color) 70%,#7c3aed),var(--team-color)); }
+        .og-stats-titulo { margin-top:.7rem; font-size:.58rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:#64748b; text-align:center; }
+        .og-membro.og-membro-card { container-type:inline-size; }
+        .og-membro-card .og-membro-nome { overflow-wrap:normal; word-break:normal; hyphens:none; }
+        .og-stat span { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+        /* coluna estreita (tela menor / muitas equipes): números em 3 + 2 e foto menor */
+        @container (max-width: 240px) {
+            .og-stats-grid { grid-template-columns:repeat(3,minmax(0,1fr)); row-gap:.35rem; }
+            .og-stat + .og-stat { border-left:0; }
+            .og-membro-foto-g img,.og-membro-foto-g > div { height:2.75rem !important; width:2.75rem !important; }
+        }
