@@ -276,3 +276,11 @@ body {
         .orx-meta { font-size:.58rem; color:#64748b; white-space:nowrap; } .orx-meta.ok { color:#4ade80; }
         .orx-etapa-conv { font-size:.62rem; color:#94a3b8; text-align:right; font-variant-numeric:tabular-nums; }
         @media (max-width:480px) { .orx-dias-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .orx-etapa { grid-template-columns:6rem 1fr 1.6rem 2.2rem; } .orx-meta { display:none; } }
+        .orx-tabela-wrap { border:1px solid #334155; border-radius:.6rem; overflow:hidden; }
+        .orx-tabela { width:100%; border-collapse:collapse; font-size:.72rem; }
+        .orx-tabela th { background:#0f172a; color:#64748b; font-size:.58rem; text-transform:uppercase; letter-spacing:.06em; font-weight:800; padding:.35rem .4rem; text-align:center; }
+        .orx-tabela th:first-child { text-align:left; }
+        .orx-tabela td { padding:.3rem .4rem; border-top:1px solid rgba(51,65,85,.6); text-align:center; color:#e2e8f0; }
+        .orx-tabela td:first-child { text-align:left; max-width:0; width:46%; }
+        .orx-tabela tbody tr { cursor:pointer; } .orx-tabela tbody tr:hover { background:rgba(30,41,59,.8); }
+        .orx-tabela td.orx-ok b { color:#4ade80; } .orx-tabela td.orx-atencao b { color:#facc15; } .orx-tabela td.orx-alerta b { color:#f87171; } .orx-tabela td.orx-nunca b { color:#475569; }
