@@ -250,3 +250,29 @@ body {
         /* coluna larga: mostra o nome de cada número ao lado do ícone */
         @container (min-width: 250px) { .og-stat span em { display:inline; } .og-stat span i { display:none; } }
         @container (max-width: 140px) { .og-membro-card .og-membro-nome { font-size:.7rem; } }
+        /* Números clicáveis do cartão (diretor) e raio-x do corretor (16/12/2026) */
+        .og-stat[data-org-stat] { cursor:pointer; border-radius:.3rem; transition:background .15s; }
+        .og-stat[data-org-stat]:hover { background:color-mix(in srgb,var(--team-color,#3b82f6) 22%,transparent); }
+        .og-stat[data-org-stat]:hover b { color:#fff; text-decoration:underline; text-underline-offset:2px; }
+        .orx-titulo { margin:1rem 0 .5rem; font-size:.62rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:#94a3b8; display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; }
+        .orx-dias-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; }
+        .orx-dias { display:flex; flex-direction:column; gap:.1rem; padding:.55rem .6rem; border-radius:.7rem; border:1px solid #334155; background:rgba(15,23,42,.6); min-width:0; }
+        .orx-dias i { font-size:.75rem; }
+        .orx-dias span { font-size:.62rem; color:#94a3b8; font-weight:700; }
+        .orx-dias b { font-size:1.15rem; font-weight:900; line-height:1.1; }
+        .orx-dias small { font-size:.58rem; color:#64748b; }
+        .orx-ok { border-color:rgba(34,197,94,.35); } .orx-ok i,.orx-ok b { color:#4ade80; }
+        .orx-atencao { border-color:rgba(250,204,21,.35); } .orx-atencao i,.orx-atencao b { color:#facc15; }
+        .orx-alerta { border-color:rgba(248,113,113,.45); background:rgba(127,29,29,.18); } .orx-alerta i,.orx-alerta b { color:#f87171; }
+        .orx-nunca i,.orx-nunca b { color:#64748b; }
+        .orx-funil { display:flex; flex-direction:column; gap:.3rem; }
+        .orx-etapa { display:grid; grid-template-columns:7.6rem 1fr 2rem 3.4rem 2.4rem; align-items:center; gap:.5rem; width:100%; padding:.3rem .5rem; line-height:1.2; border-radius:.55rem; border:1px solid transparent; background:rgba(15,23,42,.5); text-align:left; transition:border-color .15s,background .15s; }
+        .orx-etapa:hover { border-color:#475569; background:rgba(30,41,59,.8); }
+        .orx-etapa-rot { font-size:.72rem; font-weight:700; color:#e2e8f0; white-space:nowrap; display:flex; align-items:center; gap:.4rem; }
+        .orx-etapa-rot i { width:.9rem; text-align:center; color:#94a3b8; font-size:.7rem; }
+        .orx-etapa-barra { height:8px; border-radius:9999px; background:#1e293b; overflow:hidden; }
+        .orx-etapa-barra span { display:block; height:100%; border-radius:9999px; background:linear-gradient(90deg,#2563eb,#38bdf8); }
+        .orx-etapa-n { font-size:.9rem; font-weight:900; color:#fff; text-align:right; font-variant-numeric:tabular-nums; }
+        .orx-meta { font-size:.58rem; color:#64748b; white-space:nowrap; } .orx-meta.ok { color:#4ade80; }
+        .orx-etapa-conv { font-size:.62rem; color:#94a3b8; text-align:right; font-variant-numeric:tabular-nums; }
+        @media (max-width:480px) { .orx-dias-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .orx-etapa { grid-template-columns:6rem 1fr 1.6rem 2.2rem; } .orx-meta { display:none; } }
