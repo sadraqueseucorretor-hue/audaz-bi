@@ -1066,10 +1066,17 @@
 
 
         // ===== RITMO DO MÊS: real acumulado dia a dia vs a linha ideal pra bater a meta =====
-        let ritmoMetric = 'analises'; // analises | aprovacoes | vendas
+        let ritmoMetric = 'analises'; // prospeccao (leads) | agendamentos | compareceu (visitas) | analises | aprovacoes | vendas
+        // Fonte de cada métrica do Ritmo: leads vêm da Prospecção, agendamentos/visitas da Agenda,
+        // o resto da planilha principal — sempre a versão já filtrada pelos filtros do topo.
+        function ritmoFonteDados(m) {
+            if (m === 'agendamentos' || m === 'compareceu') return filteredAgendaDataset || [];
+            if (m === 'prospeccao') return filteredProspeccaoDataset || [];
+            return filteredDataset || [];
+        }
         function setRitmoMetric(m) {
             ritmoMetric = m;
-            ['analises', 'aprovacoes', 'vendas'].forEach(k => {
+            ['prospeccao', 'agendamentos', 'compareceu', 'analises', 'aprovacoes', 'vendas'].forEach(k => {
                 const btn = document.getElementById('ritmoBtn-' + k);
                 if (!btn) return;
                 btn.className = 'ritmo-metric-btn px-3 py-1.5 rounded-lg text-xs font-bold transition ' + (k === m ? 'bg-brand-500 text-white' : 'text-slate-400 hover:text-slate-200');
@@ -1078,11 +1085,12 @@
             // Ritmo da Semana reaproveita o MESMO toggle de métrica do Ritmo do Mês (não duplica
             // controle) — só troca a label do subtítulo.
             const lblEl = document.getElementById('ritmoSemanaMetricLabel');
-            if (lblEl) lblEl.textContent = m.charAt(0).toUpperCase() + m.slice(1);
+            if (lblEl) lblEl.textContent = RITMO_METRIC_TITULOS[m] || m;
             if (typeof renderRitmoSemanaChart === 'function') renderRitmoSemanaChart();
         }
 
-        const RITMO_METRIC_LABELS = { analises: 'análises', aprovacoes: 'aprovações', vendas: 'vendas' };
+        const RITMO_METRIC_LABELS = { prospeccao: 'leads', agendamentos: 'agendamentos', compareceu: 'visitas', analises: 'análises', aprovacoes: 'aprovações', vendas: 'vendas' };
+        const RITMO_METRIC_TITULOS = { prospeccao: 'Leads', agendamentos: 'Agendamentos', compareceu: 'Visitas', analises: 'Análises', aprovacoes: 'Aprovações', vendas: 'Vendas' };
 
         // 4 indicadores resumindo o Ritmo do Mês: quanto eu deveria ter (ritmo ideal até hoje),
         // quanto eu tenho de verdade, o gap entre os dois, e a projeção de fechamento do mês se
@@ -1429,12 +1437,15 @@
             if (ritmoMetaFonteEl) ritmoMetaFonteEl.textContent = `· ${getDashboardMetaContextLabel()}`;
 
             const porDia = new Array(diasNoMes + 1).fill(0); // índice 1..diasNoMes, dia 1 = inicioReal
-            filteredDataset.forEach(row => {
+            ritmoFonteDados(ritmoMetric).forEach(row => {
                 const l = linhaDoRow(row);
                 if (!pertenceAoMes(l)) return;
                 const d = parseDate(l.dataRef);
                 if (!d) return;
-                const dia = Math.floor((d - inicioReal) / 86400000) + 1;
+                let dia = Math.floor((d - inicioReal) / 86400000) + 1;
+                // Data futura dentro do mês (ex.: agendamento com a visita já marcada pra frente) conta
+                // HOJE — o painel já conta esse registro; sem isso o gráfico ficava abaixo do KPI.
+                if (mesEhAtual && dia > diaHoje) dia = diaHoje;
                 if (dia >= 1 && dia <= diasNoMes) porDia[dia]++;
             });
 
@@ -1618,7 +1629,7 @@
         // (ritmoMetric) do Ritmo do Mês, pra não duplicar controle na tela. A semana usada é SEMPRE
         // a semana real corrente (hoje), independente de qual mês comercial ela pertence — não faz
         // sentido "fechar" a semana antes da hora só porque o mês comercial mudou no meio dela.
-        const RITMO_SEMANA_METAS_KEYS = { analises: 'anSem', aprovacoes: 'apSem', vendas: 'vdSem' };
+        const RITMO_SEMANA_METAS_KEYS = { prospeccao: 'prSem', agendamentos: 'agSem', compareceu: 'coSem', analises: 'anSem', aprovacoes: 'apSem', vendas: 'vdSem' };
         function renderRitmoSemanaChart() {
             const canvas = document.getElementById('chartRitmoSemana');
             if (!canvas) return;
@@ -1669,12 +1680,13 @@
             // corrente.
             const { linhaDoRow } = getJanelaMesComercial(ritmoMetric);
             const porDia = new Array(8).fill(0); // índice 1..7, 1 = segunda
-            filteredDataset.forEach(row => {
+            ritmoFonteDados(ritmoMetric).forEach(row => {
                 const l = linhaDoRow(row);
                 if (!l.ok) return;
                 const d = parseDate(l.dataRef);
                 if (!d || d < segunda || d > domingo) return;
-                const dia = Math.floor((d - segunda) / 86400000) + 1;
+                let dia = Math.floor((d - segunda) / 86400000) + 1;
+                if (dia > diaHoje) dia = diaHoje; // data futura da semana (visita marcada) conta hoje
                 if (dia >= 1 && dia <= 7) porDia[dia]++;
             });
 
