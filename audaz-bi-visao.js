@@ -295,18 +295,12 @@
             if (metaVgv && pctMeta < 100) acoes.push(`Faltam ${visaoBRL(metaVgv - M.tot.vgv)} para a meta regional`);
             let feitas = {};
             try { feitas = JSON.parse(localStorage.getItem(`${appId}-visao-acoes-${chaveMes}`) || '{}') || {}; } catch (e) {}
-            const hojeIso = visaoIso(new Date());
-            const proximas = (typeof agendaDataset !== 'undefined' ? agendaDataset : [])
-                .filter(r => String(r.Data || '').slice(0, 10) >= hojeIso && !isCompareceu(r))
-                .sort((a, b) => String(a.Data).localeCompare(String(b.Data)) || String(a['Horário'] || '').localeCompare(String(b['Horário'] || '')))
-                .slice(0, 5);
             const rodape = `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
                 <div class="vg-card"><div class="flex items-center justify-between gap-2 mb-3"><span class="text-[14px] font-bold text-white"><i class="fa-solid fa-heart-pulse text-sky-400 mr-2"></i>Saúde da Regional</span><span class="text-[11px] font-bold border rounded-full px-2.5 py-0.5 ${saude[1]}">${saude[0]}</span></div>
                     <p class="text-[13px] text-slate-300 leading-relaxed"><b class="text-white">${pctReg}%</b> da equipe produtiva (${produtivosReg} de ${totalPessoas} com venda no mês).${focos.length ? ` Foco em ${focos.slice(0, 2).join(' e ')}.` : ' Ritmo bom — manter.'}</p></div>
                 <div class="vg-card"><div class="text-[14px] font-bold text-white mb-2"><i class="fa-regular fa-square-check text-sky-400 mr-2"></i>Próximas Ações</div>
                     ${acoes.length ? `<div class="space-y-1.5">${acoes.slice(0, 5).map((a, i) => `<label class="flex items-start gap-2 text-[12px] cursor-pointer ${feitas[a] ? 'text-slate-500 line-through' : 'text-slate-200'}"><input type="checkbox" ${feitas[a] ? 'checked' : ''} onchange="marcarVisaoAcao('${chaveMes}', ${i})" class="mt-0.5 accent-amber-500">${orgEsc(a)}</label>`).join('')}</div>` : '<p class="text-[12px] text-slate-500">Nada pendente — tudo em dia.</p>'}</div>
-                <div class="vg-card"><div class="text-[14px] font-bold text-white mb-2"><i class="fa-regular fa-calendar text-sky-400 mr-2"></i>Agenda da Regional</div>
-                    ${proximas.length ? `<div class="space-y-1.5">${proximas.map(r => `<div class="flex items-start gap-2 text-[11px]"><span class="shrink-0 rounded bg-slate-800 border border-slate-700 px-1.5 py-0.5 font-bold text-slate-200 tabular-nums">${dataAgendaBr(r.Data).slice(0, 5)}</span><span class="text-slate-300 min-w-0"><b class="text-slate-100">${orgEsc(r.Cliente || 'Cliente')}</b> · ${orgEsc(r.Corretor || '')}${r.Empreendimento ? ` <span class="text-slate-500">· ${orgEsc(r.Empreendimento)}</span>` : ''}</span></div>`).join('')}</div>` : '<p class="text-[12px] text-slate-500">Nenhuma visita agendada daqui pra frente.</p>'}</div>
+                ${visaoAgendaCard()}
                 <div class="vg-card"><div class="text-[14px] font-bold text-white mb-2"><i class="fa-solid fa-medal text-amber-400 mr-2"></i>Meta Nacional</div>
                     <div class="vg-nacional"><i class="fa-solid fa-award text-amber-400 text-2xl"></i><div><div class="text-xl font-black text-amber-300 leading-tight">Título Nacional</div><div class="text-[12px] text-slate-300">Direcional Engenharia</div></div></div></div>
             </div>`;
@@ -323,3 +317,178 @@
             try { localStorage.setItem(k, JSON.stringify(feitas)); } catch (e) {}
             renderVisaoGeral();
         }
+
+        // ===== AGENDA DA REGIONAL (17/12/2026) =====
+        // Cartão da Visão Geral = agendamentos de HOJE com o status de cada um; clicar abre a agenda
+        // completa (dia / semana / mês) com quem veio, não veio, remarcou e quem ainda não teve retorno.
+        // "Remarcou" não existe na fonte: é derivado — o mesmo cliente (2 primeiros nomes) com o mesmo
+        // corretor tem outro agendamento numa data POSTERIOR e este não teve comparecimento.
+        const VG_AG_ST = {
+            veio: { rot: 'Compareceu', ico: 'fa-check', cls: 'vg-ag-veio' },
+            naoveio: { rot: 'Não veio', ico: 'fa-xmark', cls: 'vg-ag-naoveio' },
+            remarcou: { rot: 'Remarcou', ico: 'fa-rotate', cls: 'vg-ag-remarcou' },
+            pendente: { rot: 'Sem retorno', ico: 'fa-circle-question', cls: 'vg-ag-pendente' },
+            agendada: { rot: 'Agendada', ico: 'fa-clock', cls: 'vg-ag-agendada' }
+        };
+        let visaoAg = { ref: '', modo: 'dia', status: '', equipe: '', corretor: '', busca: '' };
+        const vgAgDia = r => String(r.Data || '').slice(0, 10);
+        const vgAgBr = iso => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '';
+        const vgAgDate = iso => { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d); };
+        // Liga cada agendamento ao próximo/anterior do mesmo cliente com o mesmo corretor.
+        function visaoAgRemarcacoes(rows) {
+            const grupos = {}, mapa = new Map();
+            rows.forEach(r => {
+                const nome = chaveClienteAgenda(r.Cliente); if (!nome[0] || !r.Corretor || !vgAgDia(r)) return;
+                (grupos[orgPersonKey(r.Corretor) + '|' + nome[0]] = grupos[orgPersonKey(r.Corretor) + '|' + nome[0]] || []).push(r);
+            });
+            Object.values(grupos).forEach(g => {
+                if (g.length < 2) return;
+                g.sort((a, b) => vgAgDia(a).localeCompare(vgAgDia(b)));
+                g.forEach((r, i) => {
+                    const prox = g.slice(i + 1).find(x => vgAgDia(x) > vgAgDia(r) && mesmoClienteAgenda(x.Cliente, r.Cliente));
+                    const ant = g.slice(0, i).reverse().find(x => vgAgDia(x) < vgAgDia(r) && mesmoClienteAgenda(x.Cliente, r.Cliente));
+                    if (prox || ant) mapa.set(r, { para: prox ? vgAgDia(prox) : '', de: ant && !isCompareceu(ant) ? vgAgDia(ant) : '' });
+                });
+            });
+            return mapa;
+        }
+        function visaoAgStatus(r, hojeIso, rem) {
+            if (isCompareceu(r)) return 'veio';
+            const lig = rem.get(r);
+            if (lig && lig.para) return 'remarcou';
+            if (isNaoCompareceu(r)) return 'naoveio';
+            return vgAgDia(r) < hojeIso ? 'pendente' : 'agendada';
+        }
+        const vgAgChip = (k, extra = '') => `<span class="vg-ag-chip ${VG_AG_ST[k].cls}"><i class="fa-solid ${VG_AG_ST[k].ico}"></i>${VG_AG_ST[k].rot}${extra}</span>`;
+        const vgAgOrdem = (a, b) => vgAgDia(a).localeCompare(vgAgDia(b)) || String(a['Horário'] || '99').localeCompare(String(b['Horário'] || '99')) || String(a.Corretor || '').localeCompare(String(b.Corretor || ''));
+
+        // Cartão do rodapé da Visão Geral.
+        function visaoAgendaCard() {
+            const todos = typeof agendaDataset !== 'undefined' ? agendaDataset : [];
+            const hojeIso = visaoIso(new Date()), rem = visaoAgRemarcacoes(todos);
+            const hoje = todos.filter(r => vgAgDia(r) === hojeIso).sort(vgAgOrdem);
+            const cont = {}; hoje.forEach(r => { const k = visaoAgStatus(r, hojeIso, rem); cont[k] = (cont[k] || 0) + 1; });
+            const resumo = hoje.length ? `<div class="flex flex-wrap gap-1 mb-2">${['veio', 'naoveio', 'remarcou', 'agendada'].filter(k => cont[k]).map(k => `<span class="vg-ag-mini ${VG_AG_ST[k].cls}">${cont[k]} ${VG_AG_ST[k].rot.toLowerCase()}</span>`).join('')}</div>` : '';
+            const lista = hoje.length
+                ? `<div class="space-y-1.5">${hoje.slice(0, 6).map(r => `<div class="flex items-start gap-2 text-[11px]">${r['Horário'] ? `<span class="shrink-0 rounded bg-slate-800 border border-slate-700 px-1.5 py-0.5 font-bold text-slate-200 tabular-nums">${orgEsc(r['Horário'])}</span>` : ''}<span class="text-slate-300 min-w-0 flex-1"><b class="text-slate-100">${orgEsc(r.Cliente || 'Cliente')}</b> · ${orgEsc(r.Corretor || '')}${r.Empreendimento ? ` <span class="text-slate-500">· ${orgEsc(r.Empreendimento)}</span>` : ''}</span>${vgAgChip(visaoAgStatus(r, hojeIso, rem))}</div>`).join('')}</div>${hoje.length > 6 ? `<div class="text-[11px] text-slate-500 mt-1.5">+ ${hoje.length - 6} agendamento(s) hoje</div>` : ''}`
+                : '<p class="text-[12px] text-slate-500">Nenhum agendamento para hoje.</p>';
+            return `<div class="vg-card vg-ag-card" role="button" tabindex="0" onclick="visaoAbrirAgenda()" onkeydown="if(event.key==='Enter')visaoAbrirAgenda()" title="Abrir a agenda completa">
+                <div class="flex items-center justify-between gap-2 mb-2"><span class="text-[14px] font-bold text-white"><i class="fa-regular fa-calendar text-sky-400 mr-2"></i>Agenda da Regional</span><span class="text-[11px] font-bold text-slate-400">Hoje · ${hoje.length}</span></div>
+                ${resumo}${lista}
+                <div class="mt-2.5 text-[11px] font-bold text-sky-400">Ver agenda completa <i class="fa-solid fa-arrow-right ml-1"></i></div></div>`;
+        }
+
+        // ---- Modal da agenda completa ----
+        function visaoAgJanela() {
+            const ref = vgAgDate(visaoAg.ref);
+            if (visaoAg.modo === 'dia') return { ini: visaoAg.ref, fim: visaoAg.ref, rot: ref.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }) };
+            if (visaoAg.modo === 'semana') {
+                const ini = new Date(ref); ini.setDate(ref.getDate() - ((ref.getDay() + 6) % 7));
+                const fim = new Date(ini); fim.setDate(ini.getDate() + 6);
+                return { ini: visaoIso(ini), fim: visaoIso(fim), rot: `Semana de ${vgAgBr(visaoIso(ini))} a ${vgAgBr(visaoIso(fim))}` };
+            }
+            const ini = new Date(ref.getFullYear(), ref.getMonth(), 1), fim = new Date(ref.getFullYear(), ref.getMonth() + 1, 0);
+            return { ini: visaoIso(ini), fim: visaoIso(fim), rot: `${getMesName(ref.getMonth() + 1)} de ${ref.getFullYear()}` };
+        }
+        function visaoAbrirAgenda() {
+            visaoAg = { ref: visaoIso(new Date()), modo: 'dia', status: '', equipe: '', corretor: '', busca: '' };
+            fecharVisaoAgenda();
+            document.body.insertAdjacentHTML('beforeend', `<div id="visaoAgendaModal" class="fixed inset-0 z-[49] bg-slate-950/75 backdrop-blur-sm flex items-start sm:items-center justify-center p-2 sm:p-4" onclick="if (event.target === this) fecharVisaoAgenda()">
+                <div class="w-full max-w-5xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl flex flex-col max-h-[calc(100vh-1rem)] sm:max-h-[calc(100vh-2rem)]">
+                    <div class="p-4 pb-3 border-b border-slate-800">
+                        <div class="flex items-center justify-between gap-2 mb-3"><div class="text-base font-black text-white"><i class="fa-regular fa-calendar text-sky-400 mr-2"></i>Agenda da Regional</div><button onclick="fecharVisaoAgenda()" class="text-slate-400 hover:text-white h-8 w-8" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <div class="vg-ag-seg">${['dia', 'semana', 'mes'].map(m => `<button type="button" data-vg-modo="${m}" onclick="visaoAgModo('${m}')">${{ dia: 'Dia', semana: 'Semana', mes: 'Mês' }[m]}</button>`).join('')}</div>
+                            <div class="flex items-center gap-1"><button type="button" class="vg-ag-nav" onclick="visaoAgNavegar(-1)" aria-label="Anterior"><i class="fa-solid fa-chevron-left"></i></button><button type="button" class="vg-ag-nav px-2.5 text-[11px] font-bold" onclick="visaoAgHoje()">Hoje</button><button type="button" class="vg-ag-nav" onclick="visaoAgNavegar(1)" aria-label="Próximo"><i class="fa-solid fa-chevron-right"></i></button></div>
+                            <input type="date" id="vgAgData" class="vg-ag-input" onchange="if(this.value){visaoAg.ref=this.value;visaoAgRender();}">
+                            <div id="vgAgRotulo" class="text-[13px] font-bold text-slate-200 capitalize"></div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 mt-2.5">
+                            <select id="vgAgEquipe" class="vg-ag-input" onchange="visaoAg.equipe=this.value;visaoAg.corretor='';visaoAgRender()"></select>
+                            <select id="vgAgCorretor" class="vg-ag-input" onchange="visaoAg.corretor=this.value;visaoAgRender()"></select>
+                            <input type="search" id="vgAgBusca" class="vg-ag-input flex-1 min-w-[160px]" placeholder="Buscar cliente, empreendimento…" oninput="visaoAg.busca=this.value;visaoAgRender()">
+                        </div>
+                    </div>
+                    <div id="vgAgKpis" class="px-4 pt-3"></div>
+                    <div id="vgAgLista" class="px-4 pb-4 pt-2 overflow-y-auto flex-1"></div>
+                </div></div>`);
+            visaoAgRender();
+        }
+        function fecharVisaoAgenda() { const m = document.getElementById('visaoAgendaModal'); if (m) m.remove(); }
+        function visaoAgModo(m) { visaoAg.modo = m; visaoAgRender(); }
+        function visaoAgHoje() { visaoAg.ref = visaoIso(new Date()); visaoAgRender(); }
+        function visaoAgNavegar(dir) {
+            const d = vgAgDate(visaoAg.ref);
+            if (visaoAg.modo === 'dia') d.setDate(d.getDate() + dir);
+            else if (visaoAg.modo === 'semana') d.setDate(d.getDate() + 7 * dir);
+            else { d.setDate(1); d.setMonth(d.getMonth() + dir); }
+            visaoAg.ref = visaoIso(d); visaoAgRender();
+        }
+        function visaoAgFiltrarStatus(k) { visaoAg.status = visaoAg.status === k ? '' : k; visaoAgRender(); }
+        function visaoAgConferir(chaveEnc, st) {
+            if (!marcarConfereAgenda(decodeURIComponent(chaveEnc), st)) return;
+            visaoAgRender();
+            showToast(st ? (st === 'compareceu' ? 'Marcado: compareceu.' : 'Marcado: não compareceu.') : 'Confere desfeito — voltou pro status da planilha/Salesforce.');
+        }
+        function visaoAgRender() {
+            const modal = document.getElementById('visaoAgendaModal'); if (!modal) return;
+            const todos = typeof agendaDataset !== 'undefined' ? agendaDataset : [];
+            const hojeIso = visaoIso(new Date()), rem = visaoAgRemarcacoes(todos), jan = visaoAgJanela();
+            const eqDe = n => (n && getRankingTeamForBroker(n)) || 'Sem equipe';
+            const naJanela = todos.filter(r => { const d = vgAgDia(r); return d && d >= jan.ini && d <= jan.fim; });
+            // Filtros de equipe/corretor (opções vêm do período, pra não listar quem não tem nada).
+            const equipes = [...new Set(naJanela.map(r => eqDe(r.Corretor)))].sort();
+            if (visaoAg.equipe && !equipes.includes(visaoAg.equipe)) equipes.push(visaoAg.equipe);
+            const doEq = naJanela.filter(r => !visaoAg.equipe || eqDe(r.Corretor) === visaoAg.equipe);
+            const corretores = [...new Set(doEq.map(r => r.Corretor).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+            if (visaoAg.corretor && !corretores.includes(visaoAg.corretor)) corretores.push(visaoAg.corretor);
+            const selEq = document.getElementById('vgAgEquipe'), selCo = document.getElementById('vgAgCorretor');
+            selEq.innerHTML = `<option value="">Todas as equipes</option>${equipes.map(e => `<option value="${orgEsc(e)}" ${e === visaoAg.equipe ? 'selected' : ''}>${orgEsc(e)}</option>`).join('')}`;
+            selCo.innerHTML = `<option value="">Todos os corretores</option>${corretores.map(c => `<option value="${orgEsc(c)}" ${c === visaoAg.corretor ? 'selected' : ''}>${orgEsc(c)}</option>`).join('')}`;
+            document.getElementById('vgAgData').value = visaoAg.ref;
+            document.getElementById('vgAgRotulo').textContent = jan.rot;
+            modal.querySelectorAll('[data-vg-modo]').forEach(b => b.classList.toggle('vg-ag-seg-sel', b.dataset.vgModo === visaoAg.modo));
+            const q = stripDiacritics(visaoAg.busca || '').toLowerCase().trim();
+            const base = doEq.filter(r => (!visaoAg.corretor || r.Corretor === visaoAg.corretor)
+                && (!q || stripDiacritics([r.Cliente, r.Corretor, r.Empreendimento, r.Local].join(' ')).toLowerCase().includes(q)));
+            const comSt = base.map(r => ({ r, k: visaoAgStatus(r, hojeIso, rem) }));
+            const cont = { veio: 0, naoveio: 0, remarcou: 0, pendente: 0, agendada: 0 }; comSt.forEach(x => cont[x.k]++);
+            const decididos = cont.veio + cont.naoveio + cont.remarcou;
+            const taxa = decididos ? Math.round(cont.veio / decididos * 100) : null;
+            document.getElementById('vgAgKpis').innerHTML = `<div class="grid grid-cols-3 sm:grid-cols-7 gap-1.5">
+                <button type="button" class="vg-ag-kpi ${!visaoAg.status ? 'vg-ag-kpi-sel' : ''}" onclick="visaoAgFiltrarStatus('')"><span>Total</span><b>${comSt.length}</b></button>
+                ${Object.keys(VG_AG_ST).map(k => `<button type="button" class="vg-ag-kpi ${VG_AG_ST[k].cls} ${visaoAg.status === k ? 'vg-ag-kpi-sel' : ''}" onclick="visaoAgFiltrarStatus('${k}')" title="Filtrar: ${VG_AG_ST[k].rot}"><span><i class="fa-solid ${VG_AG_ST[k].ico} mr-1"></i>${VG_AG_ST[k].rot}</span><b>${cont[k]}</b></button>`).join('')}
+                <div class="vg-ag-kpi" title="Compareceram ÷ (compareceram + não vieram + remarcaram)"><span>Comparecimento</span><b>${taxa === null ? '—' : taxa + '%'}</b></div></div>`;
+            const vis = comSt.filter(x => !visaoAg.status || x.k === visaoAg.status).sort((a, b) => vgAgOrdem(a.r, b.r));
+            if (!vis.length) { document.getElementById('vgAgLista').innerHTML = `<p class="text-[13px] text-slate-500 py-8 text-center">Nenhum agendamento ${visaoAg.status ? `"${VG_AG_ST[visaoAg.status].rot.toLowerCase()}" ` : ''}neste período.</p>`; return; }
+            const pode = typeof isDiretor !== 'undefined' && isDiretor;
+            const btn = (chave, st, rot, cls) => `<button type="button" class="vg-ag-btn ${cls}" onclick="visaoAgConferir('${encodeURIComponent(chave)}','${st}')">${rot}</button>`;
+            const linha = ({ r, k }) => {
+                const lig = rem.get(r) || {};
+                const extra = k === 'remarcou' && lig.para ? ` p/ ${vgAgBr(lig.para)}` : '';
+                const chave = r._chaveConfere;
+                let acoes = '';
+                if (pode && chave) {
+                    if (r._confereManual) acoes = `<span class="text-[10px] text-amber-300/80"><i class="fa-solid fa-pen mr-1"></i>Conferido no BI</span>${btn(chave, '', 'Desfazer', 'vg-ag-btn-neutro')}`;
+                    else if (k !== 'veio' && vgAgDia(r) <= hojeIso) acoes = `${btn(chave, 'compareceu', '<i class="fa-solid fa-check mr-1"></i>Veio', 'vg-ag-btn-veio')}${!isNaoCompareceu(r) ? btn(chave, 'nao_compareceu', '<i class="fa-solid fa-xmark mr-1"></i>Não veio', 'vg-ag-btn-nao') : ''}`;
+                }
+                return `<div class="vg-ag-linha">
+                    <div class="vg-ag-hora">${orgEsc(r['Horário'] || '—')}</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[13px] font-bold text-white truncate">${orgEsc(r.Cliente || 'Cliente')}</div>
+                        <div class="text-[11px] text-slate-400"><span class="text-slate-200">${orgEsc(r.Corretor || '—')}</span> · ${orgEsc(eqDe(r.Corretor))}${r.Empreendimento ? ` · ${orgEsc(r.Empreendimento)}` : ''}${r.Local && r.Local !== r.Empreendimento ? ` <span class="text-slate-500">· ${orgEsc(r.Local)}</span>` : ''}</div>
+                        ${lig.de ? `<div class="text-[10px] text-violet-300/80 mt-0.5"><i class="fa-solid fa-rotate mr-1"></i>Remarcação de ${vgAgBr(lig.de)}</div>` : ''}
+                        ${r['Observações'] ? `<div class="text-[10px] text-slate-500 mt-0.5 line-clamp-2">${orgEsc(r['Observações'])}</div>` : ''}
+                    </div>
+                    <div class="flex flex-col items-end gap-1 shrink-0">${vgAgChip(k, extra)}${acoes ? `<div class="flex items-center gap-1 flex-wrap justify-end">${acoes}</div>` : ''}</div>
+                </div>`;
+            };
+            const porDia = {}; vis.forEach(x => (porDia[vgAgDia(x.r)] = porDia[vgAgDia(x.r)] || []).push(x));
+            document.getElementById('vgAgLista').classList.toggle('vg-ag-semhora', !vis.some(x => x.r['Horário']));
+            document.getElementById('vgAgLista').innerHTML = Object.keys(porDia).sort().map(d => {
+                const dt = vgAgDate(d), xs = porDia[d];
+                const c = k => xs.filter(x => x.k === k).length;
+                return `<div class="mb-3"><div class="vg-ag-dia ${d === hojeIso ? 'vg-ag-dia-hoje' : ''}"><span class="capitalize">${dt.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}${d === hojeIso ? ' · hoje' : ''}</span><span class="text-slate-500 font-semibold normal-case">${xs.length} agend.${c('veio') ? ` · ${c('veio')} vieram` : ''}${c('naoveio') ? ` · ${c('naoveio')} não vieram` : ''}${c('remarcou') ? ` · ${c('remarcou')} remarcaram` : ''}</span></div>${xs.map(linha).join('')}</div>`;
+            }).join('');
+        }
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('visaoAgendaModal')) fecharVisaoAgenda(); });
