@@ -350,3 +350,10 @@ body {
         .vg-st-atencao { color:#facc15; border-color:rgba(250,204,21,.3); background:rgba(250,204,21,.07); }
         .vg-st-alerta { color:#f87171; border-color:rgba(248,113,113,.3); background:rgba(239,68,68,.08); }
         .vg-st-neutro { color:#94a3b8; border-color:#334155; }
+        /* Visão Geral: resumo de cada corretor da equipe selecionada (17/12/2026) */
+        .vg-resumo-tabela { min-width:640px; }
+        .vg-resumo-tabela td { font-variant-numeric:tabular-nums; }
+        .vg-resumo-tabela td:first-child { width:30%; max-width:0; }
+        .vg-resumo-tabela td.vg-zero { color:#475569; }
+        .vg-resumo-tabela tfoot td { border-top:1px solid #334155; background:#0f172a; color:#cbd5e1; font-weight:800; font-size:.7rem; }
+        .vg-resumo-tabela tfoot td:first-child { text-transform:uppercase; letter-spacing:.06em; font-size:.6rem; color:#94a3b8; }
