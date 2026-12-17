@@ -217,7 +217,15 @@
                 return `<tr><td><span class="flex items-center gap-2.5"><i class="fa-solid ${ico} w-5 text-center text-slate-300"></i>${rot}</span></td>
                     <td>${meta ? f(meta) : '—'}</td><td class="vg-pl-ideal">${meta ? f(ideal) : '—'}</td><td class="vg-pl-real ${cls}">${f(feito)}</td><td class="vg-pl-defas">${defas}</td></tr>`;
             };
-            const placar = `<div class="vg-card p-0 overflow-hidden"><div class="overflow-x-auto"><table class="vg-placar">
+            // Minimizar (17/12/2026): preferência do navegador; minimizado mostra só a linha-resumo.
+            let placarMin = false; try { placarMin = localStorage.getItem(`${appId}-visao-placar-min`) === '1'; } catch (e) {}
+            const plItens = [['agendamentos', 'agendamentos'], ['visitas', 'compareceu'], ['analises', 'analises'], ['aprovacoes', 'aprovacoes'], ['vendas', 'vendas'], ['vgv', 'vgv']]
+                .map(([k, mk]) => { const meta = Number(metasMensais && metasMensais[mk]) || 0; return meta ? M.tot[k] >= (k === 'vgv' ? Math.round(meta * fracIdeal) : Math.ceil(meta * fracIdeal)) : null; }).filter(v => v !== null);
+            const plAbaixo = plItens.filter(v => !v).length;
+            const plResumo = !plItens.length ? 'sem metas cadastradas' : plAbaixo ? `<span class="text-rose-300">${plAbaixo} de ${plItens.length} indicadores abaixo do ideal de hoje</span>` : '<span class="text-emerald-300">todos os indicadores no ritmo</span>';
+            const placar = `<div class="vg-card p-0 overflow-hidden" id="visaoPlacar">
+                <button type="button" class="vg-pl-topo" onclick="visaoAlternarPlacar()" aria-expanded="${!placarMin}"><span class="text-[13px] font-black tracking-wider text-white uppercase"><i class="fa-solid fa-table-list text-sky-400 mr-2"></i>Placar do mês</span><span class="text-[11px] font-semibold text-slate-400 flex items-center gap-2">${plResumo}<span class="vg-pl-tog">${placarMin ? 'Expandir' : 'Minimizar'}<i class="fa-solid ${placarMin ? 'fa-chevron-down' : 'fa-chevron-up'} ml-1.5"></i></span></span></button>
+                <div class="overflow-x-auto ${placarMin ? 'hidden' : ''}"><table class="vg-placar">
                 <thead><tr><th>Indicador</th><th>Meta<br>do mês</th><th class="vg-pl-ideal">Deveríamos<br>estar hoje</th><th class="vg-pl-real">Realizado<br>até hoje</th><th>Defasagem</th></tr></thead>
                 <tbody>
                 ${placarLinha('fa-calendar-days', 'Agendamentos', M.tot.agendamentos, 'agendamentos')}
@@ -334,6 +342,11 @@
             window.__visaoAcoes = acoes.slice(0, 5);
 
             root.innerHTML = `${topo}${regional}${kpis}${placar}${gestores}<div class="grid grid-cols-1 xl:grid-cols-[2fr_1fr] gap-3">${composicao}${ranking}</div>${rodape}`;
+        }
+        function visaoAlternarPlacar() {
+            let min = false; try { min = localStorage.getItem(`${appId}-visao-placar-min`) === '1'; } catch (e) {}
+            try { localStorage.setItem(`${appId}-visao-placar-min`, min ? '0' : '1'); } catch (e) {}
+            renderVisaoGeral();
         }
         function marcarVisaoAcao(chaveMes, i) {
             const txt = (window.__visaoAcoes || [])[i]; if (!txt) return;
