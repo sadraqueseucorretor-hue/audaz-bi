@@ -36,12 +36,13 @@
         // Números do mês: total da regional e por equipe (vínculo corretor → gerente → equipe do organograma).
         function visaoMetricas(mes) {
             const zero = () => ({ leads: 0, agendamentos: 0, visitas: 0, analises: 0, aprovacoes: 0, vendas: 0, vgv: 0 });
-            const tot = zero(), porEquipe = {}, vendedores = new Set();
-            if (!mes) return { tot, porEquipe, vendedores };
+            const tot = zero(), porEquipe = {}, porPessoa = {}, vendedores = new Set();
+            if (!mes) return { tot, porEquipe, porPessoa, vendedores };
             const eqDe = nome => (nome && getRankingTeamForBroker(nome)) || null;
-            const add = (eq, k, v = 1) => { tot[k] += v; if (eq) (porEquipe[eq] = porEquipe[eq] || zero())[k] += v; };
+            let pessoaAtual = null; // corretor da linha em processamento — alimenta o resumo por corretor
+            const add = (eq, k, v = 1) => { tot[k] += v; if (eq) (porEquipe[eq] = porEquipe[eq] || zero())[k] += v; if (pessoaAtual) (porPessoa[pessoaAtual] = porPessoa[pessoaAtual] || zero())[k] += v; };
             (dataset || []).forEach(r => {
-                const eq = eqDe(r.Corretor);
+                const eq = eqDe(r.Corretor); pessoaAtual = r.Corretor ? orgPersonKey(r.Corretor) : null;
                 if (visaoBateMes(r['Mês Cadastro'], mes)) add(eq, 'analises');
                 if (isAprovado(r['Situação - Analise']) && visaoBateMes(r['Mês Aprovação'] || (r['Data Aprovação'] ? '' : r['Mês Cadastro']), mes)) add(eq, 'aprovacoes');
                 if (isVendaModo(r) && visaoBateMes(r['Mês Ganho'], mes)) {
@@ -50,12 +51,12 @@
                 }
             });
             (typeof agendaDataset !== 'undefined' ? agendaDataset : []).forEach(r => {
-                const eq = eqDe(r.Corretor);
+                const eq = eqDe(r.Corretor); pessoaAtual = r.Corretor ? orgPersonKey(r.Corretor) : null;
                 if (visaoNaJanela(parseDate(agendaDateForMetric(r, 'agendamentos')), mes)) add(eq, 'agendamentos');
                 if (isCompareceu(r) && visaoNaJanela(parseDate(agendaDateForMetric(r, 'compareceu')), mes)) add(eq, 'visitas');
             });
-            (prospeccaoDataset || []).forEach(r => { if (visaoBateMes(r._MesComercialNorm, mes)) add(eqDe(r.Corretor), 'leads'); });
-            return { tot, porEquipe, vendedores };
+            (prospeccaoDataset || []).forEach(r => { pessoaAtual = r.Corretor ? orgPersonKey(r.Corretor) : null; if (visaoBateMes(r._MesComercialNorm, mes)) add(eqDe(r.Corretor), 'leads'); });
+            return { tot, porEquipe, porPessoa, vendedores };
         }
 
         // Estrutura ativa do organograma: gerentes na ordem definida + integrantes de cada um.
@@ -196,6 +197,23 @@
                 const metaVd = getMetaEquipe(sel.equipe, 'vdMes');
                 const pctVd = metaVd ? Math.round(sel.m.vendas / metaVd * 100) : 0;
                 const circ = 2 * Math.PI * 34;
+                // Resumo de cada integrante no mês (17/12/2026): mesmos números do topo, por pessoa,
+                // + dias sem documentação. Diretor clica na linha e abre o raio-x da pessoa.
+                const zeroP = { leads: 0, agendamentos: 0, visitas: 0, analises: 0, aprovacoes: 0, vendas: 0, vgv: 0 };
+                const linhasP = membros.map(p => ({ p, m: M.porPessoa[orgPersonKey(p.name)] || zeroP, doc: (typeof orgUltimasAtividades === 'function' ? orgUltimasAtividades([p.name])[3] : null) }))
+                    .sort((a, b) => (b.p === sel.manager) - (a.p === sel.manager) || b.m.vgv - a.m.vgv || b.m.vendas - a.m.vendas || b.m.analises - a.m.analises || b.m.agendamentos - a.m.agendamentos);
+                const celN = v => `<td class="${v ? '' : 'vg-zero'}">${v}</td>`;
+                const somaP = k => linhasP.reduce((t, x) => t + x.m[k], 0);
+                const resumoCorretores = `<div class="mt-3">
+                    <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2"><div class="text-[13px] font-bold text-white">Resumo de cada corretor – ${orgEsc(sel.equipe)}</div><div class="text-[10px] text-slate-500">${mes.nome}/${mes.ano}${isDiretor ? ' · clique numa pessoa para ver o raio-x' : ''}</div></div>
+                    <div class="orx-tabela-wrap overflow-x-auto"><table class="orx-tabela vg-resumo-tabela"><thead><tr><th>Pessoa</th><th>Leads</th><th>Agend.</th><th>Visitas</th><th>Pastas</th><th>Aprov.</th><th>Vendas</th><th>VGV</th><th title="Dias desde a última documentação (análise) subida">Sem doc</th></tr></thead><tbody>
+                    ${linhasP.map(({ p, m, doc }) => `<tr ${isDiretor ? `onclick="abrirRaioXCorretor(${orgEsc(JSON.stringify(p.name))})" title="Abrir o raio-x de ${orgEsc(p.name)}"` : 'style="cursor:default"'}>
+                        <td><span class="flex items-center gap-2 min-w-0">${corretorAvatarInner(p.name, 'h-6 w-6', 'text-[8px]')}<span class="min-w-0"><span class="block truncate text-slate-100">${orgEsc(p.name)}</span><span class="block text-[10px] text-slate-500">${orgEsc(p.role === 'Gerente' ? 'Gerente' : (p.role || 'Corretor'))}</span></span></span></td>
+                        ${celN(m.leads)}${celN(m.agendamentos)}${celN(m.visitas)}${celN(m.analises)}${celN(m.aprovacoes)}${celN(m.vendas)}
+                        <td class="${m.vgv ? '' : 'vg-zero'} whitespace-nowrap">${m.vgv ? visaoBRL(m.vgv) : '—'}</td>
+                        <td class="${doc ? doc.cls : ''}"><b>${!doc || doc.dias === null ? '—' : doc.dias === 0 ? 'hoje' : doc.dias + 'd'}</b></td></tr>`).join('')}
+                    </tbody><tfoot><tr><td>Total da equipe</td>${['leads', 'agendamentos', 'visitas', 'analises', 'aprovacoes', 'vendas'].map(k => `<td>${somaP(k)}</td>`).join('')}<td class="whitespace-nowrap">${visaoBRL(somaP('vgv'))}</td><td></td></tr></tfoot></table></div>
+                </div>`;
                 composicao = `<div id="visaoComposicao" class="vg-card scroll-mt-4">
                     <div class="text-sm font-black tracking-wider text-white uppercase mb-3">Composição das Equipes</div>
                     <div class="flex gap-1.5 overflow-x-auto pb-1">${estrutura.map(t => `<button type="button" onclick="visaoSelecionarEquipe('${orgEsc(t.manager.id)}')" class="vg-aba ${t === sel ? 'vg-aba-sel' : ''}">${orgEsc(t.equipe)} (${t.brokers.length})</button>`).join('')}</div>
@@ -221,6 +239,7 @@
                             </div>
                         </div>
                     </div>
+                    ${resumoCorretores}
                 </div>`;
             }
 
