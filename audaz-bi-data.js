@@ -4719,6 +4719,24 @@
             });
             agendaDataset = planilha.concat(extras);
             aplicarConfereAgenda(agendaDataset);
+            agendaDataset = dedupAgendaMesmoDia(agendaDataset);
+        }
+        // Duplicado no mesmo dia (mesmo corretor + mesmo cliente, 2 primeiros nomes) conta 1 só
+        // (17/12/2026). Fica a linha com o status mais avançado: compareceu > não compareceu >
+        // agendada; empate → a que tem horário, depois a do Salesforce (AG-).
+        function dedupAgendaMesmoDia(rows) {
+            const peso = r => ({ compareceu: 3, nao_compareceu: 2, agendada: 1 }[normalizeAgendaStatus(r.Status)] || 0) * 4 + (r['Horário'] ? 2 : 0) + (/^AG-/i.test(r.ID || '') ? 1 : 0);
+            const grupos = new Map(), fora = new Set();
+            rows.forEach(r => {
+                const dia = String(r.Data || '').slice(0, 10), nome = chaveClienteAgenda(r.Cliente);
+                if (!dia || !nome[0] || !r.Corretor) return;
+                const k = `${stripDiacritics(r.Corretor).toLowerCase()}|${dia}|${nome[0]}`;
+                const g = grupos.get(k) || []; grupos.set(k, g);
+                const igual = g.find(x => mesmoClienteAgenda(x.Cliente, r.Cliente));
+                if (!igual) { g.push(r); return; }
+                if (peso(r) > peso(igual)) { fora.add(igual); g[g.indexOf(igual)] = r; } else fora.add(r);
+            });
+            return fora.size ? rows.filter(r => !fora.has(r)) : rows;
         }
 
         rebuildAgendaDataset(); // agendamentos do Salesforce já guardados aparecem mesmo sem a planilha da Agenda
