@@ -41,7 +41,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 
-        <link rel="stylesheet" href="./audaz-bi.css?v=org-sobrio-20261216">
+        <link rel="stylesheet" href="./audaz-bi.css?v=metas-gerais-20261217">
 </head>
 <body class="text-slate-100 min-h-screen overflow-x-hidden">
 
@@ -83,6 +83,11 @@
                     <button onclick="toggleCorretorModal()" id="btnGerirCorretores" class="diretor-locked w-full mt-2 py-2 px-3 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-slate-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 border border-slate-700 transition duration-150" disabled>
                         <i class="fa-solid fa-users-gear text-indigo-400"></i>
                         Gerenciar Corretores
+                    </button>
+
+                    <button onclick="abrirMetasGerais()" id="btnMetasGerais" class="diretor-locked w-full mt-2 py-2 px-3 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-slate-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 border border-slate-700 transition duration-150" disabled>
+                        <i class="fa-solid fa-bullseye text-amber-400"></i>
+                        Metas (dia, semana e mês)
                     </button>
 
                     <button onclick="toggleMesesComerciaisModal()" id="btnMesesComerciais" class="diretor-locked w-full mt-2 py-2 px-3 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-slate-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 border border-slate-700 transition duration-150" disabled>
@@ -1988,8 +1993,8 @@
     </div>
 
     <!-- Lógica do BI separada do documento para facilitar manutenção. -->
-    <script src="./audaz-bi-core.js?v=org-sobrio-20261216"></script>
-    <script src="./audaz-bi-data.js?v=org-sobrio-20261216"></script>
+    <script src="./audaz-bi-core.js?v=metas-gerais-20261217"></script>
+    <script src="./audaz-bi-data.js?v=metas-gerais-20261217"></script>
     <script src="./audaz-bi-filters.js?v=leads-painel-20261215"></script>
     <script src="./audaz-bi-analytics.js?v=ritmo-leads-20261217"></script>
     <script src="./audaz-bi-visao.js?v=visao-20261126"></script>
