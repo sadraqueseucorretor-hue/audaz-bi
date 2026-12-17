@@ -201,6 +201,33 @@
             </div>
             <div class="text-[11px] text-slate-500 -mt-1 flex flex-wrap gap-x-4 gap-y-1"><span><i class="fa-regular fa-clock mr-1"></i>Dia útil ${duFeitos} de ${duTotal} do mês comercial (${Math.round(fracIdeal * 100)}%)</span><span><span class="inline-block w-0.5 h-2.5 bg-white/80 align-middle mr-1"></span>traço na barra = onde você deveria estar hoje</span>${isDiretor ? '<button onclick="abrirMetasGerais()" class="text-slate-400 hover:text-white underline underline-offset-2"><i class="fa-solid fa-bullseye mr-1"></i>Editar metas</button>' : ''}</div>`;
 
+            // ---- Placar do mês (17/12/2026): meta · deveríamos estar hoje · realizado · defasagem ----
+            // Mesmos números dos cartões acima, em tabela. Defasagem = realizado − ideal de hoje
+            // (% sobre o ideal). Verde = no ritmo ou acima; vermelho = abaixo do ideal.
+            const fmtMi = v => v >= 1e6 ? `R$ ${(v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} mi` : v >= 1e3 ? `R$ ${Math.round(v / 1e3).toLocaleString('pt-BR')} mil` : visaoBRL(v);
+            const fmtQ = v => String(v).padStart(2, '0');
+            const placarLinha = (ico, rot, feito, metaK, dinheiro) => {
+                const meta = Number(metasMensais && metasMensais[metaK]) || 0;
+                const ideal = meta ? (dinheiro ? Math.round(meta * fracIdeal) : Math.ceil(meta * fracIdeal)) : 0;
+                const f = dinheiro ? fmtMi : fmtQ;
+                const gap = feito - ideal, pct = ideal ? Math.round(gap / ideal * 100) : 0;
+                const cls = !meta ? 'vg-pl-neutro' : gap >= 0 ? 'vg-pl-ok' : 'vg-pl-ruim';
+                const defas = !meta ? '<span class="text-slate-500">Sem meta</span>'
+                    : `<span class="vg-pl-gap ${cls}"><i class="fa-solid ${gap >= 0 ? 'fa-arrow-up' : 'fa-arrow-down'}"></i><b>${gap >= 0 ? '+' : '-'}${dinheiro ? fmtMi(Math.abs(gap)) : fmtQ(Math.abs(gap))}</b><small>(${pct >= 0 ? '+' : ''}${pct}%)</small></span>`;
+                return `<tr><td><span class="flex items-center gap-2.5"><i class="fa-solid ${ico} w-5 text-center text-slate-300"></i>${rot}</span></td>
+                    <td>${meta ? f(meta) : '—'}</td><td class="vg-pl-ideal">${meta ? f(ideal) : '—'}</td><td class="vg-pl-real ${cls}">${f(feito)}</td><td class="vg-pl-defas">${defas}</td></tr>`;
+            };
+            const placar = `<div class="vg-card p-0 overflow-hidden"><div class="overflow-x-auto"><table class="vg-placar">
+                <thead><tr><th>Indicador</th><th>Meta<br>do mês</th><th class="vg-pl-ideal">Deveríamos<br>estar hoje</th><th class="vg-pl-real">Realizado<br>até hoje</th><th>Defasagem</th></tr></thead>
+                <tbody>
+                ${placarLinha('fa-calendar-days', 'Agendamentos', M.tot.agendamentos, 'agendamentos')}
+                ${placarLinha('fa-user-group', 'Visitas', M.tot.visitas, 'compareceu')}
+                ${placarLinha('fa-folder-open', 'Pastas', M.tot.analises, 'analises')}
+                ${placarLinha('fa-circle-check', 'Aprovações', M.tot.aprovacoes, 'aprovacoes')}
+                ${placarLinha('fa-key', 'Vendas', M.tot.vendas, 'vendas')}
+                ${placarLinha('fa-coins', 'VGV', M.tot.vgv, 'vgv', true)}
+                </tbody></table></div></div>`;
+
             // ---- Estrutura gerencial ----
             const gestores = `<div class="vg-titulo-faixa"><span>Estrutura Gerencial – ${visaoNum(estrutura.length)} Gestores</span></div>
                 <div class="grid gap-3" style="grid-template-columns:repeat(auto-fit,minmax(175px,1fr))">${estrutura.map(t => {
@@ -306,7 +333,7 @@
             </div>`;
             window.__visaoAcoes = acoes.slice(0, 5);
 
-            root.innerHTML = `${topo}${regional}${kpis}${gestores}<div class="grid grid-cols-1 xl:grid-cols-[2fr_1fr] gap-3">${composicao}${ranking}</div>${rodape}`;
+            root.innerHTML = `${topo}${regional}${kpis}${placar}${gestores}<div class="grid grid-cols-1 xl:grid-cols-[2fr_1fr] gap-3">${composicao}${ranking}</div>${rodape}`;
         }
         function marcarVisaoAcao(chaveMes, i) {
             const txt = (window.__visaoAcoes || [])[i]; if (!txt) return;
