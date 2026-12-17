@@ -397,3 +397,18 @@ body {
         @media (max-width:640px) { .vg-ag-linha { flex-wrap:wrap; } .vg-ag-linha > div:last-child { width:100%; flex-direction:row; align-items:center; justify-content:flex-start; padding-left:3.85rem; } }
         .vg-ag-semhora .vg-ag-hora { display:none; }
         @media (max-width:640px) { .vg-ag-semhora .vg-ag-linha > div:last-child { padding-left:0; } }
+        /* Agenda da Regional — modo calendário */
+        .vg-cal-grade { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:.3rem; }
+        .vg-cal-sem { font-size:.62rem; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:#64748b; text-align:center; padding:.2rem 0; }
+        .vg-cal-dia { min-height:5.2rem; display:flex; flex-direction:column; align-items:flex-start; gap:.25rem; text-align:left; border:1px solid #1e293b; background:#0f172a; border-radius:.55rem; padding:.35rem .4rem; }
+        button.vg-cal-dia:hover { border-color:#38bdf8; }
+        .vg-cal-vazio { background:transparent; border-color:transparent; }
+        .vg-cal-livre { opacity:.55; }
+        .vg-cal-dom .vg-cal-num { color:#64748b; }
+        .vg-cal-hoje { border-color:#38bdf8; box-shadow:0 0 0 1px #38bdf8 inset; }
+        .vg-cal-hoje .vg-cal-num { color:#7dd3fc; }
+        .vg-cal-num { font-size:.75rem; font-weight:800; color:#cbd5e1; font-variant-numeric:tabular-nums; }
+        .vg-cal-tot { font-size:.85rem; font-weight:900; color:#f1f5f9; font-variant-numeric:tabular-nums; }
+        .vg-cal-sts { display:flex; flex-wrap:wrap; gap:.15rem; }
+        .vg-cal-st { display:inline-flex; align-items:center; gap:.2rem; font-size:.6rem; font-weight:800; border:1px solid; border-radius:.3rem; padding:0 .25rem; line-height:1.35; font-variant-numeric:tabular-nums; }
+        @media (max-width:640px) { .vg-cal-dia { min-height:3.6rem; padding:.25rem; } .vg-cal-sts .vg-cal-st i { display:none; } .vg-cal-st { font-size:.55rem; padding:0 .18rem; } }
