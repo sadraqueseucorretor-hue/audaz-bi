@@ -582,7 +582,10 @@
                             <p class="text-[10px] text-slate-500" id="ritmoMesEncerramento">—</p>
                         </div>
                         <div>
-                            <div class="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800">
+                            <div class="flex flex-wrap items-center bg-slate-950 p-1 rounded-lg border border-slate-800">
+                                <button onclick="setRitmoMetric('prospeccao')" id="ritmoBtn-prospeccao" class="ritmo-metric-btn px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-400">Leads</button>
+                                <button onclick="setRitmoMetric('agendamentos')" id="ritmoBtn-agendamentos" class="ritmo-metric-btn px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-400">Agendamentos</button>
+                                <button onclick="setRitmoMetric('compareceu')" id="ritmoBtn-compareceu" class="ritmo-metric-btn px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-400">Visitas</button>
                                 <button onclick="setRitmoMetric('analises')" id="ritmoBtn-analises" class="ritmo-metric-btn px-3 py-1.5 rounded-lg text-xs font-bold transition bg-brand-500 text-white">Análises</button>
                                 <button onclick="setRitmoMetric('aprovacoes')" id="ritmoBtn-aprovacoes" class="ritmo-metric-btn px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-400">Aprovações</button>
                                 <button onclick="setRitmoMetric('vendas')" id="ritmoBtn-vendas" class="ritmo-metric-btn px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-400">Vendas</button>
@@ -1988,7 +1991,7 @@
     <script src="./audaz-bi-core.js?v=org-sobrio-20261216"></script>
     <script src="./audaz-bi-data.js?v=org-sobrio-20261216"></script>
     <script src="./audaz-bi-filters.js?v=leads-painel-20261215"></script>
-    <script src="./audaz-bi-analytics.js?v=painel-abas-20261214"></script>
+    <script src="./audaz-bi-analytics.js?v=ritmo-leads-20261217"></script>
     <script src="./audaz-bi-visao.js?v=visao-20261126"></script>
     <script src="./audaz-bi-calendar.js?v=leads-painel-20261215"></script>
     <script src="./audaz-bi-notas.js?v=notas-20261031b"></script>
