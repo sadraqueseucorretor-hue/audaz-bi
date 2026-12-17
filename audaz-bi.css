@@ -357,3 +357,5 @@ body {
         .vg-resumo-tabela td.vg-zero { color:#475569; }
         .vg-resumo-tabela tfoot td { border-top:1px solid #334155; background:#0f172a; color:#cbd5e1; font-weight:800; font-size:.7rem; }
         .vg-resumo-tabela tfoot td:first-child { text-transform:uppercase; letter-spacing:.06em; font-size:.6rem; color:#94a3b8; }
+        .vg-resumo-tabela td.vg-num-clic { cursor:pointer; color:#e2e8f0; text-decoration:underline dotted #475569; text-underline-offset:3px; }
+        .vg-resumo-tabela td.vg-num-clic:hover { color:#fff; background:rgba(59,130,246,.18); text-decoration-color:#60a5fa; }
