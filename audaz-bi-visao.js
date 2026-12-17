@@ -33,6 +33,32 @@
         const visaoIso = d => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '';
         const visaoNaJanela = (d, mes) => { const iso = visaoIso(d); return !!iso && iso >= mes.inicio && iso <= mes.fim; };
 
+        // Clientes por trás de cada número do resumo por corretor (17/12/2026): mesmos critérios
+        // de visaoMetricas, só que devolvendo as linhas. Só diretor (igual aos números do organograma).
+        function visaoLinhasPessoas(nomes, k, mes) {
+            const chaves = new Set(nomes.map(orgPersonKey)), dela = r => r && r.Corretor && chaves.has(orgPersonKey(r.Corretor));
+            if (k === 'leads') return (prospeccaoDataset || []).filter(r => dela(r) && visaoBateMes(r._MesComercialNorm, mes));
+            if (k === 'agendamentos') return (typeof agendaDataset !== 'undefined' ? agendaDataset : []).filter(r => dela(r) && visaoNaJanela(parseDate(agendaDateForMetric(r, 'agendamentos')), mes));
+            if (k === 'visitas') return (typeof agendaDataset !== 'undefined' ? agendaDataset : []).filter(r => dela(r) && isCompareceu(r) && visaoNaJanela(parseDate(agendaDateForMetric(r, 'compareceu')), mes));
+            if (k === 'analises') return (dataset || []).filter(r => dela(r) && visaoBateMes(r['Mês Cadastro'], mes));
+            if (k === 'aprovacoes') return (dataset || []).filter(r => dela(r) && isAprovado(r['Situação - Analise']) && visaoBateMes(r['Mês Aprovação'] || (r['Data Aprovação'] ? '' : r['Mês Cadastro']), mes));
+            return (dataset || []).filter(r => dela(r) && isVendaModo(r) && visaoBateMes(r['Mês Ganho'], mes));
+        }
+        const VISAO_ROT_ETAPA = { leads: 'Leads', agendamentos: 'Agendamentos', visitas: 'Visitas', analises: 'Pastas (análises)', aprovacoes: 'Aprovações', vendas: 'Vendas', vgv: 'Vendas (VGV)' };
+        function visaoAbrirClientes(ev, el) {
+            if (ev) ev.stopPropagation();
+            if (!isDiretor) return;
+            const mes = visaoMesAtual(); if (!mes) return;
+            const nomes = el.dataset.vgPessoas.split('|').filter(Boolean), k = el.dataset.vgEtapa;
+            const rows = visaoLinhasPessoas(nomes, k === 'vgv' ? 'vendas' : k, mes);
+            showDetailModal({
+                label1: nomes.length > 1 ? 'Equipe' : 'Corretor', label2: 'Etapa do Funil',
+                nome: el.dataset.vgTitulo || nomes[0], dataStr: `${VISAO_ROT_ETAPA[k] || k} — ${mes.nome}/${mes.ano}`,
+                rows, showCorretor: nomes.length > 1,
+                totalLabel: `${rows.length} ${rows.length === 1 ? 'cliente' : 'clientes'}`
+            });
+        }
+
         // Números do mês: total da regional e por equipe (vínculo corretor → gerente → equipe do organograma).
         function visaoMetricas(mes) {
             const zero = () => ({ leads: 0, agendamentos: 0, visitas: 0, analises: 0, aprovacoes: 0, vendas: 0, vgv: 0 });
@@ -202,17 +228,19 @@
                 const zeroP = { leads: 0, agendamentos: 0, visitas: 0, analises: 0, aprovacoes: 0, vendas: 0, vgv: 0 };
                 const linhasP = membros.map(p => ({ p, m: M.porPessoa[orgPersonKey(p.name)] || zeroP, doc: (typeof orgUltimasAtividades === 'function' ? orgUltimasAtividades([p.name])[3] : null) }))
                     .sort((a, b) => (b.p === sel.manager) - (a.p === sel.manager) || b.m.vgv - a.m.vgv || b.m.vendas - a.m.vendas || b.m.analises - a.m.analises || b.m.agendamentos - a.m.agendamentos);
-                const celN = v => `<td class="${v ? '' : 'vg-zero'}">${v}</td>`;
+                const pessoasAttr = ns => orgEsc(ns.join('|'));
+                const celClic = (v, k, ns, tit, txt) => v && isDiretor ? `<td class="vg-num-clic${k === 'vgv' ? ' whitespace-nowrap' : ''}" data-vg-etapa="${k}" data-vg-pessoas="${pessoasAttr(ns)}" data-vg-titulo="${orgEsc(tit)}" onclick="visaoAbrirClientes(event, this)" title="Ver os clientes">${txt}</td>` : `<td class="${v ? '' : 'vg-zero'}${k === 'vgv' ? ' whitespace-nowrap' : ''}">${txt}</td>`;
+                const celN = (v, k, p) => celClic(v, k, [p.name], p.name, v);
                 const somaP = k => linhasP.reduce((t, x) => t + x.m[k], 0);
                 const resumoCorretores = `<div class="mt-3">
-                    <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2"><div class="text-[13px] font-bold text-white">Resumo de cada corretor – ${orgEsc(sel.equipe)}</div><div class="text-[10px] text-slate-500">${mes.nome}/${mes.ano}${isDiretor ? ' · clique numa pessoa para ver o raio-x' : ''}</div></div>
+                    <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2"><div class="text-[13px] font-bold text-white">Resumo de cada corretor – ${orgEsc(sel.equipe)}</div><div class="text-[10px] text-slate-500">${mes.nome}/${mes.ano}${isDiretor ? ' · clique num número para ver os clientes, ou no nome para o raio-x' : ''}</div></div>
                     <div class="orx-tabela-wrap overflow-x-auto"><table class="orx-tabela vg-resumo-tabela"><thead><tr><th>Pessoa</th><th>Leads</th><th>Agend.</th><th>Visitas</th><th>Pastas</th><th>Aprov.</th><th>Vendas</th><th>VGV</th><th title="Dias desde a última documentação (análise) subida">Sem doc</th></tr></thead><tbody>
                     ${linhasP.map(({ p, m, doc }) => `<tr ${isDiretor ? `onclick="abrirRaioXCorretor(${orgEsc(JSON.stringify(p.name))})" title="Abrir o raio-x de ${orgEsc(p.name)}"` : 'style="cursor:default"'}>
                         <td><span class="flex items-center gap-2 min-w-0">${corretorAvatarInner(p.name, 'h-6 w-6', 'text-[8px]')}<span class="min-w-0"><span class="block truncate text-slate-100">${orgEsc(p.name)}</span><span class="block text-[10px] text-slate-500">${orgEsc(p.role === 'Gerente' ? 'Gerente' : (p.role || 'Corretor'))}</span></span></span></td>
-                        ${celN(m.leads)}${celN(m.agendamentos)}${celN(m.visitas)}${celN(m.analises)}${celN(m.aprovacoes)}${celN(m.vendas)}
-                        <td class="${m.vgv ? '' : 'vg-zero'} whitespace-nowrap">${m.vgv ? visaoBRL(m.vgv) : '—'}</td>
+                        ${['leads', 'agendamentos', 'visitas', 'analises', 'aprovacoes', 'vendas'].map(k => celN(m[k], k, p)).join('')}
+                        ${celClic(m.vgv, 'vgv', [p.name], p.name, m.vgv ? visaoBRL(m.vgv) : '—')}
                         <td class="${doc ? doc.cls : ''}"><b>${!doc || doc.dias === null ? '—' : doc.dias === 0 ? 'hoje' : doc.dias + 'd'}</b></td></tr>`).join('')}
-                    </tbody><tfoot><tr><td>Total da equipe</td>${['leads', 'agendamentos', 'visitas', 'analises', 'aprovacoes', 'vendas'].map(k => `<td>${somaP(k)}</td>`).join('')}<td class="whitespace-nowrap">${visaoBRL(somaP('vgv'))}</td><td></td></tr></tfoot></table></div>
+                    </tbody><tfoot><tr><td>Total da equipe</td>${['leads', 'agendamentos', 'visitas', 'analises', 'aprovacoes', 'vendas'].map(k => celClic(somaP(k), k, linhasP.map(x => x.p.name), 'Equipe ' + sel.equipe, somaP(k))).join('')}${celClic(somaP('vgv'), 'vgv', linhasP.map(x => x.p.name), 'Equipe ' + sel.equipe, visaoBRL(somaP('vgv')))}<td></td></tr></tfoot></table></div>
                 </div>`;
                 composicao = `<div id="visaoComposicao" class="vg-card scroll-mt-4">
                     <div class="text-sm font-black tracking-wider text-white uppercase mb-3">Composição das Equipes</div>
