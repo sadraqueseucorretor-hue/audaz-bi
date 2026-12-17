@@ -1250,6 +1250,83 @@
             drawQuickRankings();
         }
 
+        // ====== METAS GERAIS NUM LUGAR SÓ (17/12/2026) ======
+        // Botão "Metas" na barra lateral: dia, semana e mês de cada etapa numa tabela. Grava nos
+        // mesmos cadastros que o resto do BI já lê — mês em metasMensais (Funil, Ritmo do Mês,
+        // Metas do Mês, Rankings), dia/semana em rankingsMetas (Rankings Rápidos, Ritmo da Semana,
+        // Evolução Semanal, Tela). Metas por corretor/equipe continuam valendo quando filtradas.
+        const METAS_GERAIS_LINHAS = [
+            { rot: 'Leads (prospecção)', ico: 'fa-bullhorn', p: 'pr', mensal: 'prospeccao' },
+            { rot: 'Agendamentos', ico: 'fa-calendar-check', p: 'ag', mensal: 'agendamentos' },
+            { rot: 'Visitas', ico: 'fa-door-open', p: 'co', mensal: 'compareceu' },
+            { rot: 'Análises (pastas)', ico: 'fa-folder-open', p: 'an', mensal: 'analises' },
+            { rot: 'Aprovações', ico: 'fa-circle-check', p: 'ap', mensal: 'aprovacoes' },
+            { rot: 'Vendas', ico: 'fa-trophy', p: 'vd', mensal: 'vendas', semDia: true } // nenhum painel usa meta diária de venda
+        ];
+        function metasGeraisDiasUteis() {
+            try { const j = getJanelaMesComercial('analises'); return { du: j.diasUteisNoMes || 26, mes: `${j.mesNome.charAt(0).toUpperCase()}${j.mesNome.slice(1)}/${j.ano}` }; }
+            catch (e) { return { du: 26, mes: '' }; }
+        }
+        function fecharMetasGerais() { const m = document.getElementById('metasGeraisModal'); if (m) m.remove(); }
+        function abrirMetasGerais() {
+            if (!isDiretor) { showToast('Entre como diretor pra editar as metas.', true); return; }
+            fecharMetasGerais();
+            const { du, mes } = metasGeraisDiasUteis();
+            const inp = (id, v) => `<input type="number" min="0" inputmode="numeric" id="${id}" value="${v || ''}" placeholder="0" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100 text-center tabular-nums outline-none focus:border-brand-500">`;
+            const linhas = METAS_GERAIS_LINHAS.map(l => `<tr class="border-t border-slate-800">
+                    <td class="py-2 pr-2 text-[12px] font-semibold text-slate-200 whitespace-nowrap"><i class="fa-solid ${l.ico} text-slate-500 w-4 mr-1.5 text-center"></i>${l.rot}</td>
+                    <td class="py-2 px-1">${l.semDia ? '<div class="text-center text-[11px] text-slate-600">—</div>' : inp('mg-' + l.p + 'Hoje', rankingsMetas[l.p + 'Hoje'])}</td>
+                    <td class="py-2 px-1">${inp('mg-' + l.p + 'Sem', rankingsMetas[l.p + 'Sem'])}</td>
+                    <td class="py-2 pl-1">${inp('mg-' + l.p + 'Mes', Math.round(metasMensais[l.mensal] || 0))}</td></tr>`).join('');
+            const vgv = Math.round(metasMensais.vgv || 0);
+            document.body.insertAdjacentHTML('beforeend', `<div id="metasGeraisModal" class="fixed inset-0 z-[80] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4" onclick="if (event.target === this) fecharMetasGerais()">
+                <div class="w-full max-w-xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-5 relative max-h-[calc(100vh-2rem)] overflow-y-auto">
+                    <button onclick="fecharMetasGerais()" class="absolute top-3 right-3 text-slate-400 hover:text-white h-8 w-8"><i class="fa-solid fa-xmark"></i></button>
+                    <div class="pr-8"><div class="text-base font-black text-white"><i class="fa-solid fa-bullseye text-amber-400 mr-2"></i>Metas da operação</div>
+                        <p class="text-[12px] text-slate-400 mt-0.5">Preencha uma vez: funil, ritmo do mês e da semana, rankings e tela passam a usar estes números.</p></div>
+                    <table class="w-full mt-4"><thead><tr class="text-[10px] uppercase tracking-wider text-slate-500"><th class="text-left font-bold pb-1">Etapa</th><th class="font-bold pb-1 w-[22%]">Dia</th><th class="font-bold pb-1 w-[22%]">Semana</th><th class="font-bold pb-1 w-[22%]">Mês</th></tr></thead><tbody>${linhas}
+                        <tr class="border-t border-slate-800"><td class="py-2 pr-2 text-[12px] font-semibold text-slate-200"><i class="fa-solid fa-sack-dollar text-slate-500 w-4 mr-1.5 text-center"></i>VGV (R$)</td><td colspan="2" class="py-2 px-1 text-[11px] text-slate-500 text-center">só mensal</td><td class="py-2 pl-1"><input type="text" inputmode="numeric" id="mg-vgv" value="${vgv ? vgv.toLocaleString('pt-BR') : ''}" placeholder="0" oninput="const d=this.value.replace(/\\D/g,''); this.value = d ? Number(d).toLocaleString('pt-BR') : ''" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100 text-center tabular-nums outline-none focus:border-brand-500"></td></tr>
+                    </tbody></table>
+                    <div class="mt-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3 flex flex-wrap items-center gap-2">
+                        <div class="text-[11px] text-slate-400 flex-1 min-w-[12rem]"><i class="fa-solid fa-wand-magic-sparkles text-slate-500 mr-1"></i>Preencheu só o mês? Calculo o dia e a semana pelos <b class="text-slate-200">${du} dias úteis</b>${mes ? ` de ${mes}` : ''} (semana = 6 dias úteis).</div>
+                        <button onclick="calcularMetasGeraisPeloMes()" class="shrink-0 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 text-slate-200 text-[11px] font-bold hover:border-slate-500">Calcular dia e semana</button>
+                    </div>
+                    <div class="flex gap-2 mt-4">
+                        <button onclick="fecharMetasGerais()" class="flex-1 py-2 rounded-lg border border-slate-700 bg-slate-800 text-slate-300 text-[12px] font-bold hover:border-slate-500">Cancelar</button>
+                        <button onclick="salvarMetasGerais()" class="flex-1 py-2 rounded-lg border border-brand-500/40 bg-brand-600/25 text-brand-200 text-[12px] font-bold hover:bg-brand-600/35"><i class="fa-solid fa-check mr-1"></i>Salvar metas</button>
+                    </div>
+                    <p class="text-[10px] text-slate-600 mt-3 text-center">Metas individuais (Metas por Corretor / por Equipe) continuam valendo quando você filtra um corretor ou uma equipe.</p>
+                </div></div>`);
+        }
+        // Dia = mês ÷ dias úteis; semana = dia × 6 (arredondado pra cima, pra meta nunca ficar abaixo do necessário).
+        function calcularMetasGeraisPeloMes() {
+            const { du } = metasGeraisDiasUteis();
+            METAS_GERAIS_LINHAS.forEach(l => {
+                const mes = parseInt(document.getElementById(`mg-${l.p}Mes`)?.value) || 0;
+                if (!mes) return;
+                if (!l.semDia) document.getElementById(`mg-${l.p}Hoje`).value = Math.ceil(mes / du);
+                document.getElementById(`mg-${l.p}Sem`).value = Math.min(mes, Math.ceil(mes * 6 / du));
+            });
+        }
+        function salvarMetasGerais() {
+            if (!isDiretor) return;
+            const num = id => Math.max(0, parseInt(String(document.getElementById(id)?.value || '').replace(/\D/g, '')) || 0);
+            METAS_GERAIS_LINHAS.forEach(l => {
+                if (!l.semDia) rankingsMetas[l.p + 'Hoje'] = num(`mg-${l.p}Hoje`);
+                rankingsMetas[l.p + 'Sem'] = num(`mg-${l.p}Sem`);
+                metasMensais[l.mensal] = num(`mg-${l.p}Mes`);
+            });
+            metasMensais.vgv = num('mg-vgv');
+            saveLocalSetting(`${appId}-rankings-metas`, JSON.stringify(rankingsMetas));
+            saveLocalSetting(`${appId}-metas-mensais`, JSON.stringify(metasMensais));
+            pushCloudSettings();
+            fecharMetasGerais();
+            try { if (typeof applyFilters === 'function') applyFilters(); } catch (e) { console.warn(e); }
+            try { drawMetasMensais(); drawQuickRankings(); } catch (e) {}
+            showToast('Metas salvas — o BI inteiro já usa os novos números.');
+        }
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('metasGeraisModal')) fecharMetasGerais(); });
+
         // ====== METAS POR CORRETOR (dia/semana/mês, um valor por parâmetro dos Rankings Rápidos) ======
         // { [nomeCorretor]: { anHoje, anSem, anMes, apHoje, apSem, apMes, vdSem, vdMes } }
         let metasPorCorretor = {};
