@@ -359,3 +359,41 @@ body {
         .vg-resumo-tabela tfoot td:first-child { text-transform:uppercase; letter-spacing:.06em; font-size:.6rem; color:#94a3b8; }
         .vg-resumo-tabela td.vg-num-clic { cursor:pointer; color:#e2e8f0; text-decoration:underline dotted #475569; text-underline-offset:3px; }
         .vg-resumo-tabela td.vg-num-clic:hover { color:#fff; background:rgba(59,130,246,.18); text-decoration-color:#60a5fa; }
+        /* ===== AGENDA DA REGIONAL (17/12/2026) ===== */
+        .vg-ag-card { cursor:pointer; transition:border-color .15s, background .15s; }
+        .vg-ag-card:hover, .vg-ag-card:focus-visible { border-color:#38bdf8; outline:none; }
+        .vg-ag-chip { display:inline-flex; align-items:center; gap:.25rem; white-space:nowrap; font-size:.62rem; font-weight:800; text-transform:uppercase; letter-spacing:.03em; border:1px solid; border-radius:.35rem; padding:.1rem .4rem; }
+        .vg-ag-mini { font-size:.62rem; font-weight:700; border:1px solid; border-radius:999px; padding:.05rem .5rem; }
+        .vg-ag-veio { color:#6ee7b7; border-color:rgba(16,185,129,.4); background:rgba(16,185,129,.1); }
+        .vg-ag-naoveio { color:#fda4af; border-color:rgba(244,63,94,.4); background:rgba(244,63,94,.1); }
+        .vg-ag-remarcou { color:#c4b5fd; border-color:rgba(139,92,246,.45); background:rgba(139,92,246,.12); }
+        .vg-ag-pendente { color:#fcd34d; border-color:rgba(245,158,11,.4); background:rgba(245,158,11,.1); }
+        .vg-ag-agendada { color:#7dd3fc; border-color:rgba(14,165,233,.4); background:rgba(14,165,233,.1); }
+        .vg-ag-seg { display:inline-flex; border:1px solid #334155; border-radius:.5rem; overflow:hidden; }
+        .vg-ag-seg button { font-size:.72rem; font-weight:700; color:#94a3b8; padding:.35rem .75rem; }
+        .vg-ag-seg button + button { border-left:1px solid #334155; }
+        .vg-ag-seg button.vg-ag-seg-sel { background:#0ea5e9; color:#fff; }
+        .vg-ag-nav { height:2rem; min-width:2rem; border:1px solid #334155; border-radius:.5rem; color:#cbd5e1; font-size:.72rem; }
+        .vg-ag-nav:hover { border-color:#38bdf8; color:#fff; }
+        .vg-ag-input { background:#0f172a; border:1px solid #334155; border-radius:.5rem; color:#e2e8f0; font-size:.75rem; padding:.35rem .55rem; height:2rem; color-scheme:dark; }
+        .vg-ag-input:focus { outline:none; border-color:#38bdf8; }
+        .vg-ag-kpi { display:flex; flex-direction:column; align-items:flex-start; gap:.1rem; text-align:left; border:1px solid #1e293b; background:#0f172a; border-radius:.6rem; padding:.45rem .6rem; color:#94a3b8; }
+        .vg-ag-kpi span { font-size:.6rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+        .vg-ag-kpi b { font-size:1.15rem; font-weight:900; color:#f1f5f9; line-height:1.1; font-variant-numeric:tabular-nums; }
+        button.vg-ag-kpi:hover { border-color:#475569; }
+        .vg-ag-kpi.vg-ag-kpi-sel { border-color:#38bdf8; box-shadow:0 0 0 1px #38bdf8 inset; }
+        .vg-ag-kpi.vg-ag-veio, .vg-ag-kpi.vg-ag-naoveio, .vg-ag-kpi.vg-ag-remarcou, .vg-ag-kpi.vg-ag-pendente, .vg-ag-kpi.vg-ag-agendada { background:#0f172a; border-color:#1e293b; }
+        .vg-ag-kpi.vg-ag-kpi-sel { border-color:#38bdf8; }
+        .vg-ag-dia { position:sticky; top:0; z-index:1; display:flex; flex-wrap:wrap; justify-content:space-between; gap:.25rem .75rem; background:#0b1222; border-bottom:1px solid #1e293b; padding:.45rem .25rem; font-size:.72rem; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#cbd5e1; }
+        .vg-ag-dia-hoje { color:#7dd3fc; }
+        .vg-ag-linha { display:flex; align-items:flex-start; gap:.75rem; padding:.6rem .25rem; border-bottom:1px solid rgba(30,41,59,.7); }
+        .vg-ag-linha:last-child { border-bottom:0; }
+        .vg-ag-hora { flex-shrink:0; width:3.1rem; font-size:.75rem; font-weight:800; color:#e2e8f0; font-variant-numeric:tabular-nums; padding-top:.1rem; }
+        .vg-ag-btn { font-size:.62rem; font-weight:700; border:1px solid; border-radius:.35rem; padding:.1rem .45rem; opacity:.85; }
+        .vg-ag-btn:hover { opacity:1; }
+        .vg-ag-btn-veio { color:#67e8f9; border-color:rgba(6,182,212,.45); }
+        .vg-ag-btn-nao { color:#fda4af; border-color:rgba(244,63,94,.45); }
+        .vg-ag-btn-neutro { color:#cbd5e1; border-color:#475569; }
+        @media (max-width:640px) { .vg-ag-linha { flex-wrap:wrap; } .vg-ag-linha > div:last-child { width:100%; flex-direction:row; align-items:center; justify-content:flex-start; padding-left:3.85rem; } }
+        .vg-ag-semhora .vg-ag-hora { display:none; }
+        @media (max-width:640px) { .vg-ag-semhora .vg-ag-linha > div:last-child { padding-left:0; } }
