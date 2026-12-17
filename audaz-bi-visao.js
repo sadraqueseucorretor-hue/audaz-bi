@@ -134,21 +134,45 @@
                 </div>
             </div>`;
 
-            // ---- KPIs + meta regional ----
-            const kpi = (ico, cor, rot, val, a) => `<div class="vg-card vg-kpi"><div class="flex items-center gap-2 text-[12px] text-slate-300"><i class="fa-solid ${ico} ${cor}"></i>${rot}</div><div class="text-3xl font-black text-white mt-1 tabular-nums">${val}</div>${a}</div>`;
-            const kpis = `<div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-[1.4fr_1fr_1fr_1fr_1fr_1.8fr] gap-3">
-                ${kpi('fa-coins', 'text-amber-400', 'VGV Vendido', `<span class="text-2xl">${visaoBRL(M.tot.vgv)}</span>`, visaoDelta(M.tot.vgv, A.tot.vgv, temAnt))}
-                ${kpi('fa-key', 'text-amber-400', 'Vendas', visaoNum(M.tot.vendas), visaoDelta(M.tot.vendas, A.tot.vendas, temAnt))}
-                ${kpi('fa-calendar-check', 'text-amber-400', 'Agendamentos', visaoNum(M.tot.agendamentos), visaoDelta(M.tot.agendamentos, A.tot.agendamentos, temAnt))}
-                ${kpi('fa-eye', 'text-amber-400', 'Visitas', visaoNum(M.tot.visitas), visaoDelta(M.tot.visitas, A.tot.visitas, temAnt))}
-                ${kpi('fa-file-circle-check', 'text-amber-400', 'Aprovações', visaoNum(M.tot.aprovacoes), visaoDelta(M.tot.aprovacoes, A.tot.aprovacoes, temAnt))}
-                <div class="vg-card col-span-2 md:col-span-3 xl:col-span-1">
-                    <div class="flex items-center gap-2 text-[12px] text-slate-300"><i class="fa-solid fa-bullseye text-amber-400"></i>Meta Regional (Mês)</div>
-                    <div class="text-2xl font-black text-white mt-1">${metaVgv ? visaoBRL(metaVgv) : '<span class="text-base text-slate-500">Meta de VGV não cadastrada</span>'}</div>
-                    <div class="flex items-center gap-2 mt-2"><div class="flex-1 h-2.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-amber-500 to-amber-300" style="width:${Math.min(100, pctMeta)}%"></div></div><span class="text-sm font-black text-white tabular-nums">${pctMeta}%</span></div>
-                    <div class="flex flex-wrap justify-between gap-x-3 text-[11px] text-slate-400 mt-1.5"><span>${visaoBRL(M.tot.vgv)} realizados</span>${metaVgv ? `<span>${visaoBRL(Math.max(0, metaVgv - M.tot.vgv))} a realizar</span>` : ''}</div>
-                </div>
-            </div>`;
+            // ---- KPIs na ordem do funil: feito · meta do mês · ideal até hoje (17/12/2026) ----
+            // Ideal hoje = meta × dias úteis já corridos ÷ dias úteis do mês comercial (domingo não
+            // conta, igual ao Ritmo do Mês). Mês fechado = meta cheia; mês futuro = 0. A Visão Geral é
+            // sempre a regional inteira, então usa as metas gerais (botão "Metas" da barra lateral).
+            const duEntre = (ini, fim) => { let n = 0; const d = new Date(ini); while (d <= fim) { if (d.getDay() !== 0) n++; d.setDate(d.getDate() + 1); } return n; };
+            const iniMes = new Date(mes.inicio + 'T00:00:00'), fimMes = new Date(mes.fim + 'T00:00:00');
+            const hojeV = new Date(); hojeV.setHours(0, 0, 0, 0);
+            const duTotal = Math.max(1, duEntre(iniMes, fimMes));
+            const duFeitos = hojeV < iniMes ? 0 : hojeV > fimMes ? duTotal : duEntre(iniMes, hojeV);
+            const fracIdeal = duFeitos / duTotal;
+            const kpi = (ico, rot, feito, metaK, chaveA, dinheiro) => {
+                const meta = Number(metasMensais && metasMensais[metaK]) || 0;
+                const ideal = meta ? (dinheiro ? Math.round(meta * fracIdeal) : Math.ceil(meta * fracIdeal)) : 0;
+                const fmt = v => dinheiro ? visaoBRL(v) : visaoNum(v);
+                const fmtCurto = v => !dinheiro ? String(v) : v >= 1e6 ? `R$ ${(v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} mi` : v >= 1e3 ? `R$ ${Math.round(v / 1e3)} mil` : visaoBRL(v);
+                const pct = meta ? Math.min(100, feito / meta * 100) : 0;
+                const pIdeal = meta ? Math.min(100, ideal / meta * 100) : 0;
+                let status;
+                if (!meta) status = '<span class="vg-st vg-st-neutro">Sem meta cadastrada</span>';
+                else if (feito >= meta) status = '<span class="vg-st vg-st-ok"><i class="fa-solid fa-check"></i> Meta batida</span>';
+                else if (feito >= ideal) status = `<span class="vg-st vg-st-ok"><i class="fa-solid fa-arrow-up"></i> No ritmo${feito > ideal ? ` · +${fmtCurto(feito - ideal)}` : ''}</span>`;
+                else status = `<span class="vg-st ${feito >= ideal * 0.8 ? 'vg-st-atencao' : 'vg-st-alerta'}" title="Faltam ${fmtCurto(ideal - feito)} para chegar no ideal de hoje"><i class="fa-solid fa-arrow-down"></i> ${fmtCurto(ideal - feito)} abaixo do ideal</span>`;
+                return `<div class="vg-card vg-kpi vg-kpi-meta">
+                    <div class="flex items-center justify-between gap-2"><span class="flex items-center gap-2 text-[12px] text-slate-300"><i class="fa-solid ${ico} text-slate-400"></i>${rot}</span>${visaoDelta(feito, A.tot[chaveA], temAnt)}</div>
+                    <div class="${dinheiro ? 'text-2xl' : 'text-3xl'} font-black text-white mt-1 tabular-nums leading-tight">${fmt(feito)}</div>
+                    <div class="vg-kpi-barra" title="Feito ${fmtCurto(feito)} · ideal hoje ${fmtCurto(ideal)} · meta ${fmtCurto(meta)}"><span style="width:${pct}%"></span>${meta ? `<i style="left:${pIdeal}%"></i>` : ''}</div>
+                    <div class="vg-kpi-linhas"><div><small>Meta</small><b>${meta ? fmtCurto(meta) : '—'}</b></div><div><small>Ideal hoje</small><b>${meta ? fmtCurto(ideal) : '—'}</b></div></div>
+                    ${status}
+                </div>`;
+            };
+            const kpis = `<div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-[1fr_1fr_1fr_1fr_1fr_1.4fr] gap-3">
+                ${kpi('fa-calendar-check', 'Agendamentos', M.tot.agendamentos, 'agendamentos', 'agendamentos')}
+                ${kpi('fa-eye', 'Visitas', M.tot.visitas, 'compareceu', 'visitas')}
+                ${kpi('fa-folder-open', 'Pastas', M.tot.analises, 'analises', 'analises')}
+                ${kpi('fa-file-circle-check', 'Aprovações', M.tot.aprovacoes, 'aprovacoes', 'aprovacoes')}
+                ${kpi('fa-key', 'Vendas', M.tot.vendas, 'vendas', 'vendas')}
+                ${kpi('fa-coins', 'VGV', M.tot.vgv, 'vgv', 'vgv', true)}
+            </div>
+            <div class="text-[11px] text-slate-500 -mt-1 flex flex-wrap gap-x-4 gap-y-1"><span><i class="fa-regular fa-clock mr-1"></i>Dia útil ${duFeitos} de ${duTotal} do mês comercial (${Math.round(fracIdeal * 100)}%)</span><span><span class="inline-block w-0.5 h-2.5 bg-white/80 align-middle mr-1"></span>traço na barra = onde você deveria estar hoje</span>${isDiretor ? '<button onclick="abrirMetasGerais()" class="text-slate-400 hover:text-white underline underline-offset-2"><i class="fa-solid fa-bullseye mr-1"></i>Editar metas</button>' : ''}</div>`;
 
             // ---- Estrutura gerencial ----
             const gestores = `<div class="vg-titulo-faixa"><span>Estrutura Gerencial – ${visaoNum(estrutura.length)} Gestores</span></div>
