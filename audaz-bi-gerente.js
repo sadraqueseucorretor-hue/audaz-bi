@@ -67,7 +67,7 @@
                 // Primeira vez: recarrega as bases cheias (podem ter sido carregadas antes do recorte).
                 if (typeof rebuildAgendaDataset === 'function') rebuildAgendaDataset();
                 if (typeof applyFilters === 'function') applyFilters();
-                switchView('dashboard');
+                switchView('organograma');
             } else if (typeof applyFilters === 'function') applyFilters();
         }
         // Chamado no bootApp (Firebase e configurações já carregados). Devolve true se está em modo gerente.
