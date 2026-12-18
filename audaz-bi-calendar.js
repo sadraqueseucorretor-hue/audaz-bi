@@ -529,6 +529,36 @@ const CAL_METRICS = {
         const passaProdFiltros = (r, exceto) => Object.keys(DIMS_PROD).every(d => d === exceto || !detailProdFiltros[d] || DIMS_PROD[d](r) === detailProdFiltros[d]);
         const haFiltroProd = () => Object.values(detailProdFiltros).some(Boolean);
 
+        // ===== FILTROS DO DETALHAMENTO COMPACTOS (18/12/2026) =====
+        // As linhas de botões ocupavam metade da janela e a lista de clientes ficava espremida.
+        // Agora: uma barra de seletores (cada opção com a contagem, mesmos filtros de antes) e a
+        // grade de botões coloridos fica recolhida em "Ver distribuição" (lembrado neste navegador).
+        let detailFiltrosAbertos = false;
+        try { detailFiltrosAbertos = localStorage.getItem(`${appId}-detail-distribuicao`) === '1'; } catch (e) {}
+        function toggleDetailDistribuicao() {
+            detailFiltrosAbertos = !detailFiltrosAbertos;
+            try { localStorage.setItem(`${appId}-detail-distribuicao`, detailFiltrosAbertos ? '1' : '0'); } catch (e) {}
+            const p = document.getElementById('detailDistribuicao'); if (p) p.classList.toggle('hidden', !detailFiltrosAbertos);
+            const b = document.getElementById('detailDistribuicaoBtn'); if (b) b.innerHTML = detailDistribuicaoRot();
+        }
+        const detailDistribuicaoRot = () => `<i class="fa-solid ${detailFiltrosAbertos ? 'fa-chevron-up' : 'fa-chart-simple'} mr-1"></i>${detailFiltrosAbertos ? 'Esconder distribuição' : 'Ver distribuição'}`;
+        // opcoes: [{ k, rot, n }] · onchange: código JS que recebe this.value
+        function detailFiltroSelect(titulo, onchange, atual, opcoes, total, rotTodos = 'Todos') {
+            if (!opcoes.length && !atual) return '';
+            const ativo = !!atual;
+            return `<label class="df-campo${ativo ? ' df-ativo' : ''}"><span>${titulo}</span>
+                <select onchange="${onchange}">
+                    <option value="">${rotTodos} (${total})</option>
+                    ${opcoes.map(o => `<option value="${escDet(o.k)}" ${atual === o.k ? 'selected' : ''}>${o.rot} (${o.n})</option>`).join('')}
+                </select></label>`;
+        }
+        function detailFiltrosMontar(el, { resumo = '', selects = '', limpar = '', distribuicao = '' }) {
+            el.innerHTML = `<div class="df-caixa">${resumo}
+                <div class="df-barra">${selects}<span class="df-acoes">${limpar}${distribuicao ? `<button type="button" id="detailDistribuicaoBtn" class="df-toggle" onclick="toggleDetailDistribuicao()">${detailDistribuicaoRot()}</button>` : ''}</span></div>
+                ${distribuicao ? `<div id="detailDistribuicao" class="space-y-1.5 pt-2 mt-1 border-t border-slate-800 ${detailFiltrosAbertos ? '' : 'hidden'}">${distribuicao}</div>` : ''}</div>`;
+        }
+        const semTags = h => String(h).replace(/<[^>]+>/g, '').trim();
+
         function renderDetailProdChips() {
             const el = document.getElementById('detailLeadsChips'); if (!el) return;
             const chip = (fn, k, ativo, rotulo, n, cor) => `<button onclick="${fn}('${k}')" class="text-[10px] font-bold px-2 py-1 rounded-lg border transition ${ativo ? 'ring-2 ring-white/50 ' : 'opacity-75 hover:opacity-100 '}${cor}">${rotulo} <span class="ml-0.5 text-white">${n}</span></button>`;
@@ -590,7 +620,17 @@ const CAL_METRICS = {
                 ${(vis.length && vis.every(ehAgendaProd) ? ['agendada', 'compareceu', 'nao_compareceu'] : ['venda', 'aprovado', 'pendente', 'reprovado']).map(k => { const n = vis.filter(r => statusProd(r) === k).length; return `<div class="rounded-lg border ${STATUS_PROD[k].cor} px-2.5 py-1"><div class="text-[9px] uppercase font-bold tracking-wider opacity-80"><i class="fa-solid ${STATUS_PROD[k].icone} mr-1"></i>${STATUS_PROD[k].nome}</div><div class="text-base font-black text-white leading-tight">${n}</div></div>`; }).join('')}
             </div>${vgv > 0 ? `<div class="text-[11px] text-slate-400 mb-1">VGV do recorte: <b class="text-indigo-300">${formatCurrency(vgv)}</b></div>` : ''}`;
 
-            el.innerHTML = `<div class="w-full space-y-1.5 bg-slate-950/50 border border-slate-800 rounded-lg p-2">${resumo}${linha('Status', st)}${vit ? linha('Visita', vit) : ''}${ven ? linha('Venda', ven) : ''}${eks.length > 2 ? linha('Etapa', eta) : ''}${cks.length > 1 ? linha('Construtora', co) : ''}${seletores || limpar ? `<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-0.5">${seletores}${limpar}</div>` : ''}</div>`;
+            const selStatus = detailFiltroSelect('Status', 'filtrarDetailProdStatus(this.value)', detailProdStatus, Object.keys(STATUS_PROD).filter(k => contS[k]).map(k => ({ k, rot: STATUS_PROD[k].nome, n: contS[k] })), baseS.length);
+            const selVisita = baseVi.length ? detailFiltroSelect('Visita', "filtrarDetailProdDim('visita', this.value)", detailProdFiltros.visita, ['agendado', 'visitou', 'nao_compareceu', 'sem'].filter(k => contVi[k]).map(k => ({ k, rot: VISITA_INFO[k].nome, n: contVi[k] })), baseVi.length) : '';
+            const selVenda = baseV.length ? detailFiltroSelect('Venda', "filtrarDetailProdDim('venda', this.value)", detailProdFiltros.venda, [{ k: 'finalizadas', rot: 'Finalizadas', n: nFin }, { k: 'informadas', rot: 'Informadas', n: nInf }], baseV.length, 'Todas') : '';
+            const selEtapa = eks.length > 2 ? detailFiltroSelect('Etapa', "filtrarDetailProdDim('etapa', encodeURIComponent(this.value))", detailProdFiltros.etapa, eks.map(k => ({ k, rot: escDet(rotE[k]), n: contE[k] })), baseE.length, 'Todas') : '';
+            const selConst = cks.length > 1 ? detailFiltroSelect('Construtora', 'filtrarDetailProdConstrutora(this.value)', detailProdConstrutora, cks.map(k => ({ k, rot: escDet(rotC[k]), n: contC[k] })), baseC.length, 'Todas') : '';
+            detailFiltrosMontar(el, {
+                resumo,
+                selects: selStatus + selVisita + selVenda + selEtapa + selConst + seletores,
+                limpar,
+                distribuicao: `${linha('Status', st)}${vit ? linha('Visita', vit) : ''}${ven ? linha('Venda', ven) : ''}${eks.length > 2 ? linha('Etapa', eta) : ''}${cks.length > 1 ? linha('Construtora', co) : ''}`
+            });
         }
         function renderDetailProdRows() {
             const tableBody = document.getElementById('detailTableBody');
@@ -716,6 +756,8 @@ const CAL_METRICS = {
             if (head) head.innerHTML = leads ? DETAIL_HEAD_LEADS : DETAIL_HEAD_PADRAO;
             const box = document.getElementById('detailModalBox');
             if (box) { box.classList.remove('max-w-2xl'); box.classList.add('max-w-5xl'); }
+            const wrapT = document.getElementById('detailTableWrap'); // lista com mais altura (antes travada em 256px)
+            if (wrapT) { wrapT.classList.remove('max-h-64'); wrapT.classList.add('df-lista'); }
             const wrap = document.getElementById('detailTableWrap');
             if (wrap) wrap.classList.remove('max-h-64');
             const chips = document.getElementById('detailLeadsChips');
@@ -836,7 +878,18 @@ const CAL_METRICS = {
             };
             const seletoresLeads = [seletorLead('equipe', 'Equipe'), seletorLead('corretor', 'Corretor'), seletorLead('empreendimento', 'Empreend.')].filter(Boolean).join('');
             const limparLeads = Object.values(detailLeadsSel).some(Boolean) ? `<button onclick="limparSeletoresDetailLeads()" class="text-[10px] font-bold text-rose-300 hover:text-rose-200 px-2 py-1"><i class="fa-solid fa-xmark mr-1"></i>Limpar seleção</button>` : '';
-            el.innerHTML = `<div class="w-full space-y-1.5 bg-slate-950/50 border border-slate-800 rounded-lg p-2">${linha('Sistema', sis)}${linha('Fase', fa + avisoFase)}${linha('Separar', sep)}${linha('Fonte', fon)}${linha('Ranking', rk)}${seletoresLeads || limparLeads ? `<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-0.5">${seletoresLeads}${limparLeads}</div>` : ''}</div>`;
+            const algumChip = detailLeadsSistema || detailLeadsFase || detailLeadsBolsao || detailLeadsFonte || detailLeadsFiltro;
+            const limparTudo = (algumChip || Object.values(detailLeadsSel).some(Boolean)) ? `<button onclick="limparTudoDetailLeads()" class="text-[10px] font-bold text-rose-300 hover:text-rose-200 px-2 py-1"><i class="fa-solid fa-xmark mr-1"></i>Limpar filtros</button>` : '';
+            detailFiltrosMontar(el, {
+                selects: detailFiltroSelect('Sistema', 'filtrarDetailLeadsSistema(this.value)', detailLeadsSistema, ['salesforce', 'c2s', 'dvon'].filter(k => nS[k]).map(k => ({ k, rot: SISTEMA_INFO[k].nome, n: nS[k] })), baseS.length)
+                    + detailFiltroSelect('Fase', 'filtrarDetailLeadsFase(this.value)', detailLeadsFase, fases.map(k => ({ k, rot: escDet(rotFa[k]), n: contFa[k] })), baseFa.length, 'Todas')
+                    + detailFiltroSelect('Bolsão', 'filtrarDetailLeadsBolsao(this.value)', detailLeadsBolsao, [{ k: 'bolsao', rot: 'Bolsão', n: nB }, { k: 'fora', rot: 'Fora do bolsão', n: baseB.length - nB }], baseB.length)
+                    + detailFiltroSelect('Fonte', 'filtrarDetailLeadsFonte(this.value)', detailLeadsFonte, fontes.map(k => ({ k, rot: escDet(rotF[k]), n: contF[k] })), baseF.length, 'Todas')
+                    + detailFiltroSelect('Ranking', 'filtrarDetailLeads(this.value)', detailLeadsFiltro, chaves.map(k => k === 'sem' ? { k, rot: 'Sem ranking', n: cont.sem } : { k, rot: `${escDet(rankingLead(exemplo(k)).nome)} ${rankingLead(exemplo(k)).emoji}`, n: cont[k] }), baseR.length)
+                    + seletoresLeads,
+                limpar: limparTudo,
+                distribuicao: `${linha('Sistema', sis)}${linha('Fase', fa + avisoFase)}${linha('Separar', sep)}${linha('Fonte', fon)}${linha('Ranking', rk)}`
+            });
         }
         // FILTRO DE LEADS NO PAINEL (15/12/2026, pedido "quando eu clico em algo pra filtrar, que
         // contabilize também"): o que se escolhe nos chips/seletores da janela de leads (Sistema, Fase,
@@ -890,6 +943,7 @@ const CAL_METRICS = {
         function filtrarDetailLeadsSistema(k) { detailLeadsSistema = (k && detailLeadsSistema === k) ? '' : k; aplicarFiltrosDetailLeads(); }
         function filtrarDetailLeadsFase(k) { detailLeadsFase = (k && detailLeadsFase === k) ? '' : k; aplicarFiltrosDetailLeads(); }
         function filtrarDetailLeadsSel(dim, valor) { detailLeadsSel[dim] = valor || ''; aplicarFiltrosDetailLeads(); }
+        function limparTudoDetailLeads() { detailLeadsSistema = ''; detailLeadsFase = ''; detailLeadsBolsao = ''; detailLeadsFonte = ''; detailLeadsFiltro = ''; limparSeletoresDetailLeads(); }
         function limparSeletoresDetailLeads() { detailLeadsSel = { equipe: '', corretor: '', empreendimento: '' }; aplicarFiltrosDetailLeads(); }
         function filtrarDetailLeadsBolsao(k) { detailLeadsBolsao = (k && detailLeadsBolsao === k) ? '' : k; aplicarFiltrosDetailLeads(); }
         function renderDetailLeadsRows() {
