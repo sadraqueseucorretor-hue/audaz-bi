@@ -678,7 +678,7 @@
             const colunas = tree.closest('.org-chart-columns') || tree;
             colunas.style.setProperty('--org-cols', Math.max(managers.length, 1));
             tree.classList.toggle('org-compacto', managers.length > 5);
-            const inativos = organograma.filter(n => orgPessoaInativa(n.name));
+            const inativos = organograma.filter(n => orgPessoaInativa(n.name) && (typeof linkGerente === 'undefined' || !linkGerente || linkGerentePermite(n.name)));
             const dl = document.getElementById('orgTeamSugestoes');
             if (dl) dl.innerHTML = getOrgTeamNames().map(t => `<option value="${orgEsc(t)}"></option>`).join('');
             const teams = managers.map(n => ({manager:n, brokers:activeMembers.filter(b => b.role !== 'Gerente' && brokerManager(b) === n.id)}));
@@ -1005,6 +1005,7 @@
             const s = new Set();
             dataset.forEach(r => { if (r.Corretor) s.add(r.Corretor); });
             addedCorretores.forEach(n => s.add(n));
+            if (typeof linkGerente !== 'undefined' && linkGerente) return Array.from(s).filter(n => linkGerentePermite(n)).sort((a, b) => a.localeCompare(b, 'pt-BR')); // link do gerente: só a equipe
             return Array.from(s).sort((a, b) => a.localeCompare(b, 'pt-BR'));
         }
         // Ativos = conhecidos menos os desativados (estes aparecem nas listas individuais)
@@ -1367,7 +1368,7 @@
                 if (storedName) return { kind: 'broker', name: brokerName, record: metasPorCorretor[storedName] || {} };
             }
             const teamFilter = document.getElementById('filterEquipe')?.value || '';
-            const teamName = teamFilter || (orgDashboardScope?.kind === 'team' ? orgDashboardScope.team : '');
+            const teamName = teamFilter || (orgDashboardScope?.kind === 'team' ? orgDashboardScope.team : '') || (typeof linkGerente !== 'undefined' && linkGerente ? linkGerenteEquipe() : ''); // link do gerente: metas da equipe dele
             if (teamName) {
                 const wanted = rankingTeamKey(teamName);
                 const storedName = Object.keys(metasPorEquipe).find(n => rankingTeamKey(n) === wanted);
