@@ -3245,6 +3245,7 @@
         // Visão Geral é só pra quem tem login de diretor; quem não tem abre/fica no Organograma (Equipe).
         let visaoInicialAutomatica = false;
         function switchView(viewName) {
+            if (typeof linkGerente !== 'undefined' && linkGerente && (viewName === 'visao' || viewName === 'plantoes')) viewName = 'dashboard'; // link do gerente: telas regionais ficam de fora
             if (viewName === 'visao' && !isDiretor) viewName = 'organograma';
             if (viewName !== 'organograma') visaoInicialAutomatica = false;
             activeView = viewName;
@@ -3865,7 +3866,8 @@
             // de exibição (os dados chegam depois e o applyFilters redesenha a Tela sozinho).
             try {
                 const qs = new URLSearchParams(location.search);
-                if (qs.get('tela') === '1' || location.hash === '#tela') setTimeout(() => switchView('tela'), 0);
+                if (typeof iniciarLinkGerente === 'function' && iniciarLinkGerente()) switchView('dashboard');
+                else if (qs.get('tela') === '1' || location.hash === '#tela') setTimeout(() => switchView('tela'), 0);
                 else { visaoInicialAutomatica = !isDiretor; switchView('visao'); }
             } catch (e) {}
             // Celular/tablet (12/10/2026): a barra lateral ocupava a 1ª tela inteira e empurrava o
@@ -3936,7 +3938,8 @@
                         const navVisao = document.getElementById('navLinkVisao');
                         if (navVisao) navVisao.style.display = user ? '' : 'none';
                         if (appBooted) {
-                            if (user && activeView === 'organograma' && visaoInicialAutomatica) switchView('visao');
+                            if (typeof linkGerente !== 'undefined' && linkGerente) { if (activeView === 'organograma') renderOrganograma(); }
+                            else if (user && activeView === 'organograma' && visaoInicialAutomatica) switchView('visao');
                             else if (!user && activeView === 'visao') switchView('organograma');
                             else if (activeView === 'organograma') renderOrganograma();
                         }
