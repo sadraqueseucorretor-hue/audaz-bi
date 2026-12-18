@@ -340,6 +340,7 @@
 
         function applyFilters() {
             _semanasPorMetricaCache = {}; // um cache novo por render — ver getSemanaRangeParaMetrica
+            if (typeof aplicarEscopoGerente === 'function') aplicarEscopoGerente(); // link do gerente: só a equipe dele
             if (typeof alinharMesesComerciaisPorData === 'function') alinharMesesComerciaisPorData(dataset); // períodos podem ter mudado
             const selCorretor = document.getElementById('filterCorretor').value;
             const selEquipe = document.getElementById('filterEquipe').value;
