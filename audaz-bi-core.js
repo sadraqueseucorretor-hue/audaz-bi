@@ -1393,6 +1393,7 @@
             return context.kind === 'broker' ? `Metas de ${context.name}` : `Metas da equipe ${context.name}`;
         }
         function setMetaEquipe(nome, campo, val) {
+            if (typeof linkGerente !== 'undefined' && linkGerente) { showToast('A meta da equipe é definida pelo diretor.', true); return; }
             const n = parseInt(String(val).replace(/\D/g, '')) || 0;
             if (!metasPorEquipe[nome]) metasPorEquipe[nome] = {};
             metasPorEquipe[nome][campo] = n;
@@ -1466,7 +1467,7 @@
             if (title) title.textContent = modoGerente ? `Metas dos corretores – ${mg ? (mg.equipe || mg.name) : 'equipe'}` : 'Metas de gerentes e corretores';
             if (description) description.textContent = modoGerente
                 ? 'Ajuste a meta de dia, semana e mês de cada corretor da sua equipe. A sua meta é definida pelo diretor.'
-                : 'Meta individual de dia, semana e mês. O gerente aparece no topo de cada equipe; pelo link, ele ajusta a dos corretores dele.';
+                : 'Em cada equipe: a META DA EQUIPE (separada, não é a soma dos corretores), a meta individual do gerente e a de cada corretor. Pelo link, o gerente ajusta só a dos corretores dele.';
             const ativos = getActiveCorretores();
             const gerentes = organograma.filter(n => n.role === 'Gerente' && n.parentId === 'regional' && !orgPessoaInativa(n.name) && (!modoGerente || (mg && n.id === mg.id)));
             const usados = new Set();
@@ -1474,7 +1475,7 @@
                 const eq = canonicalRankingTeamName(g.equipe || g.name);
                 const membros = ativos.filter(n => orgPersonKey(n) !== orgPersonKey(g.name) && getRankingTeamForBroker(n) === eq);
                 [g.name, ...membros].forEach(n => usados.add(orgPersonKey(n)));
-                return { titulo: `Equipe ${g.equipe || g.name}`, gerente: g.name, membros };
+                return { titulo: `Equipe ${g.equipe || g.name}`, gerente: g.name, membros, equipe: eq };
             });
             const resto = ativos.filter(n => !usados.has(orgPersonKey(n)));
             if (resto.length && !modoGerente) grupos.push({ titulo: 'Sem equipe no organograma', gerente: null, membros: resto });
@@ -1494,8 +1495,18 @@
                 }).join('');
                 return `<tr class="border-b border-slate-800/40"><td class="p-2 whitespace-nowrap sticky left-0 bg-slate-900"><span class="font-semibold text-slate-200">${orgEsc(nome)}</span>${ehGerente ? ' <span class="ml-1 text-[9px] font-bold uppercase tracking-wide text-amber-300 border border-amber-500/30 rounded px-1 py-0.5">Gerente</span>' : ''}${travado ? ' <i class="fa-solid fa-lock text-[9px] text-slate-500 ml-1" title="Meta definida pelo diretor"></i>' : ''}</td>${cols}</tr>`;
             };
+            // Meta da equipe (metasPorEquipe) — separada das individuais; só o diretor edita.
+            const linhaEquipe = eq => {
+                const chaveEq = Object.keys(metasPorEquipe).find(n => rankingTeamKey(n) === rankingTeamKey(eq)) || eq;
+                const eqEsc = orgEsc(JSON.stringify(chaveEq));
+                const cols = METAS_CORRETOR_CAMPOS.map(c => {
+                    const val = getMetaEquipe(chaveEq, c.key) || '';
+                    return `<td class="p-1.5 text-center"><input type="number" min="0" value="${val}" placeholder="0" ${modoGerente ? 'disabled title="Meta da equipe: definida pelo diretor"' : ''} onchange="setMetaEquipe(${eqEsc}, '${c.key}', this.value)" class="w-14 bg-sky-950/40 border border-sky-500/30 text-[11px] font-bold rounded px-1.5 py-1 text-sky-100 text-center focus:border-sky-400 outline-none disabled:opacity-60"></td>`;
+                }).join('');
+                return `<tr class="border-b border-slate-800/40 bg-sky-500/[0.05]"><td class="p-2 whitespace-nowrap sticky left-0 bg-slate-900"><span class="font-black text-sky-200"><i class="fa-solid fa-people-group mr-1.5 text-sky-400"></i>Meta da equipe</span>${modoGerente ? ' <i class="fa-solid fa-lock text-[9px] text-slate-500 ml-1" title="Definida pelo diretor"></i>' : ''}</td>${cols}</tr>`;
+            };
             const corpo = grupos.map(g => `<tr><td colspan="${METAS_CORRETOR_CAMPOS.length + 1}" class="px-2 pt-3 pb-1 text-[10px] font-black uppercase tracking-wider text-sky-300 bg-slate-900"><span class="sticky left-2">${orgEsc(g.titulo)}</span></td></tr>`
-                + (g.gerente ? linha(g.gerente, true) : '') + g.membros.map(n => linha(n, false)).join('')).join('');
+                + (g.equipe ? linhaEquipe(g.equipe) : '') + (g.gerente ? linha(g.gerente, true) : '') + g.membros.map(n => linha(n, false)).join('')).join('');
             wrap.innerHTML = `
                 <table class="w-full text-xs border-collapse">
                     <thead class="sticky top-0 z-10 bg-slate-900"><tr class="border-b border-slate-700">
