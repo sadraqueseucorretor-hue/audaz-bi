@@ -2803,7 +2803,7 @@
             const productionBtn = document.getElementById('calTab-production');
             const forecastBtn = document.getElementById('calTab-forecast');
             if (productionBtn) productionBtn.className = `px-3 py-1.5 rounded-lg text-xs font-bold transition ${!forecast ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-white'}`;
-            if (forecastBtn) forecastBtn.className = `px-3 py-1.5 rounded-lg text-xs font-bold transition ${forecast ? 'bg-violet-600 text-white' : 'text-slate-400 hover:text-white'}`;
+            if (forecastBtn) forecastBtn.className = `px-3 py-1.5 rounded-lg text-xs font-bold transition ${forecast ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-white'}`;
             document.getElementById('calendarMetricSelector')?.classList.toggle('hidden', forecast);
             document.getElementById('calendarDimensionSelector')?.classList.toggle('hidden', forecast);
             document.getElementById('calMonthLabel')?.classList.toggle('hidden', forecast);
@@ -2812,9 +2812,9 @@
             document.getElementById('calendarHeatmapPanel')?.classList.toggle('hidden', forecast);
             const title = document.getElementById('calendarTitle');
             const subtitle = document.getElementById('calendarSubtitle');
-            if (title) title.innerHTML = forecast ? '<i class="fa-solid fa-calendar-check text-violet-400"></i> Previsão de Atendimentos' : '<i class="fa-solid fa-fire text-orange-400"></i> Mapa de Calor Operacional';
-            if (subtitle) subtitle.textContent = forecast ? 'Veja os atendimentos pendentes pela data marcada e organize os próximos dias.' : 'Acompanhe a produtividade diária da equipe.';
-            if (forecast) drawAttendanceForecast(); else drawProductionCalendar();
+            if (title) title.innerHTML = forecast ? '<i class="fa-regular fa-calendar text-sky-400"></i> Agenda' : '<i class="fa-solid fa-fire text-orange-400"></i> Mapa de Calor Operacional';
+            if (subtitle) subtitle.textContent = forecast ? 'Agendamentos por dia, semana, mês ou calendário: quem veio, quem não veio, quem remarcou e o que vem pela frente.' : 'Acompanhe a produtividade diária da equipe.';
+            if (forecast) { if (typeof montarAgendaCalendario === 'function') montarAgendaCalendario(); else drawAttendanceForecast(); } else drawProductionCalendar();
         }
 
         function setForecastDays(days) {
