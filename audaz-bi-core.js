@@ -186,7 +186,7 @@
             });
         }
         function abrirClientesOrgDoElemento(el) {
-            const box = el.closest('[data-org-pessoas]'); if (!box || !isDiretor) return;
+            const box = el.closest('[data-org-pessoas]'); if (!box || !podeVerGestao()) return;
             abrirClientesOrg(box.dataset.orgPessoas.split('|').filter(Boolean), el.dataset.orgStat, box.dataset.orgTitulo);
         }
         function fecharRaioXCorretor() { const m = document.getElementById('orgRaioXModal'); if (m) m.remove(); }
@@ -244,7 +244,7 @@
                     <button onclick="fecharRaioXCorretor()" class="absolute top-3 right-3 text-slate-400 hover:text-white h-8 w-8"><i class="fa-solid fa-xmark"></i></button>${conteudo}</div></div>`);
         }
         function abrirRaioXCorretor(nome) {
-            if (!isDiretor || !nome) return;
+            if (!podeVerGestao() || !nome) return;
             const node = organograma.find(n => orgPersonKey(n.name) === orgPersonKey(nome)) || { name: nome, role: 'Corretor' };
             const gerente = node.role === 'Gerente' ? node : organograma.find(n => n.id === node.parentId);
             const equipe = gerente && gerente.equipe ? gerente.equipe : '';
@@ -264,7 +264,7 @@
         // equipe, e a lista de quem está parado (clique num integrante abre o raio-x dele).
         function abrirRaioXEquipe(managerId) {
             const manager = organograma.find(n => n.id === managerId && n.role === 'Gerente');
-            if (!isDiretor || !manager) return;
+            if (!podeVerGestao() || !manager) return;
             const membros = (orgEquipesRender.find(t => t.manager.id === manager.id) || {}).brokers || organograma.filter(n => n.parentId === manager.id);
             const pessoas = [manager, ...membros], nomes = pessoas.map(p => p.name);
             const nomeEq = manager.equipe || manager.name;
@@ -323,6 +323,8 @@
             const k = Object.keys(metasPorCorretor || {}).find(n => orgPersonKey(n) === orgPersonKey(nome));
             return (k && metasPorCorretor[k]) || {};
         }
+        // Quem vê a gestão (números do mês, raio-x, clientes): diretor logado ou o gerente pelo link dele (18/12/2026).
+        function podeVerGestao() { return isDiretor || (typeof linkGerente !== 'undefined' && !!linkGerente && linkGerente.estado === 'ok'); }
         function orgStatsHtml(s, metas, pessoas, titulo) {
             s = s || {};
             const alvo = pessoas && pessoas.length ? ` data-org-pessoas="${orgEsc(pessoas.join('|'))}" data-org-titulo="${orgEsc(titulo || pessoas[0])}"` : '';
@@ -732,7 +734,7 @@
             // composição compacta com "Adicionar corretor" por equipe e barra-resumo da regional.
             const vendedores = (typeof visaoMetricas === 'function' && typeof visaoMesAtual === 'function') ? visaoMetricas(visaoMesAtual()).vendedores : new Set();
             const prodEquipe = (manager, brokers) => { const p = [manager, ...brokers]; const n = p.filter(x => vendedores.has(orgPersonKey(x.name))).length; return { n, total: p.length, pct: p.length ? Math.round(n / p.length * 100) : 0 }; };
-            const statsOrg = isDiretor ? orgStatsPessoas() : null;
+            const statsOrg = podeVerGestao() ? orgStatsPessoas() : null;
             const somaStats = pessoas => { const t = {}; pessoas.forEach(p => { const s = statsOrg[orgPersonKey(p.name)] || {}; ORG_STATS_ITENS.forEach(x => { t[x.k] = (t[x.k] || 0) + (s[x.k] || 0); }); }); return t; };
             const metasEquipe = eq => Object.fromEntries(ORG_STATS_ITENS.map(x => [x.meta, eq ? getMetaEquipe(eq, x.meta) : 0]));
             // Diretor: cartão completo (foto grande, sistemas, números do mês e rendimento).
@@ -740,7 +742,7 @@
                 <div class="flex items-center gap-2 w-full min-w-0"><span class="og-membro-foto og-membro-foto-g shrink-0">${corretorAvatarInner(broker.name,'h-8 w-8','text-[10px]')}</span><span class="min-w-0 flex-1"><span class="og-membro-nome">${orgEsc(broker.name)}</span><span class="og-membro-papel">${orgEsc(broker.role || 'Corretor')} <i class="og-ativo-ponto" title="Ativo"></i>${orgFichaBotao(broker)}</span></span></div>
                 <span class="og-membro-sis w-full">${orgSistemasBadges(broker)}</span>
                 ${orgStatsHtml(statsOrg[orgPersonKey(broker.name)], orgMetasPessoa(broker.name), [broker.name], broker.name)}</article>${renderEdit(broker, color)}</div>`;
-            const renderBroker = (broker, color) => isDiretor ? renderBrokerCard(broker, color) : `<div class="og-membro-wrap"><article data-org-scope="broker" data-org-name="${orgEsc(broker.name)}" role="button" tabindex="0" title="Ver indicadores de ${orgEsc(broker.name)}" class="og-membro${orgDashboardScope?.kind === 'broker' && orgPersonKey(orgDashboardScope.name) === orgPersonKey(broker.name) ? ' org-selected' : ''}" style="--team-color:${color}"><span class="og-membro-foto shrink-0">${corretorAvatarInner(broker.name,'h-9 w-9','text-[9px]')}</span><span class="min-w-0 flex-1"><span class="og-membro-nome">${orgEsc(broker.name)}</span><span class="og-membro-papel">${orgEsc(broker.role || 'Corretor')}</span><span class="og-membro-sis">${orgSistemasBadges(broker)}</span></span><span class="og-ativo">Ativo</span>${orgFichaBotao(broker)}</article>${renderEdit(broker, color)}</div>`;
+            const renderBroker = (broker, color) => podeVerGestao() ? renderBrokerCard(broker, color) : `<div class="og-membro-wrap"><article data-org-scope="broker" data-org-name="${orgEsc(broker.name)}" role="button" tabindex="0" title="Ver indicadores de ${orgEsc(broker.name)}" class="og-membro${orgDashboardScope?.kind === 'broker' && orgPersonKey(orgDashboardScope.name) === orgPersonKey(broker.name) ? ' org-selected' : ''}" style="--team-color:${color}"><span class="og-membro-foto shrink-0">${corretorAvatarInner(broker.name,'h-9 w-9','text-[9px]')}</span><span class="min-w-0 flex-1"><span class="og-membro-nome">${orgEsc(broker.name)}</span><span class="og-membro-papel">${orgEsc(broker.role || 'Corretor')}</span><span class="og-membro-sis">${orgSistemasBadges(broker)}</span></span><span class="og-ativo">Ativo</span>${orgFichaBotao(broker)}</article>${renderEdit(broker, color)}</div>`;
             const faixa = (ico, txt) => `<div class="og-faixa"><span><i class="fa-solid ${ico}"></i>${txt}</span></div>`;
             tree.innerHTML = managers.length ? `${faixa('fa-people-group', 'Gestores (gerentes de equipe)')}<div class="org-chart-manager-grid">${teams.map(({manager,brokers},i) => {
                 const color = orgCorGerente(manager, i);
@@ -753,14 +755,14 @@
                     <div class="og-linha" title="${pr.n} de ${pr.total} (gerente incluído) com venda no mês comercial"><i class="fa-solid fa-chart-simple"></i>Produtividade: <b>${pr.pct}%</b></div>
                     <div class="og-barra"><span style="width:${pr.pct}%;background:${barra}"></span></div>
                     <div class="flex flex-wrap justify-center gap-1 mt-2">${orgSistemasBadges(manager)}</div>
-                    ${isDiretor ? `<div class="og-stats-titulo">Equipe no mês</div>${orgStatsHtml(somaStats([manager, ...brokers]), metasEquipe(manager.equipe), [manager, ...brokers].map(p => p.name), 'Equipe ' + (manager.equipe || manager.name))}` : ''}
+                    ${podeVerGestao() ? `<div class="og-stats-titulo">Equipe no mês</div>${orgStatsHtml(somaStats([manager, ...brokers]), metasEquipe(manager.equipe), [manager, ...brokers].map(p => p.name), 'Equipe ' + (manager.equipe || manager.name))}` : ''}
                 </div>${renderEdit(manager, color)}</article></section>`;
             }).join('')}</div>${faixa('fa-people-group', 'Composição das equipes')}<div class="org-chart-team-grid">${teams.map(({manager,brokers},i) => {
                 const color = orgCorGerente(manager, i);
                 const gestora = /a$/i.test(String(manager.name).split(' ')[0]) ? 'Gestora' : 'Gestor';
                 const addBtn = isDiretor ? `<button type="button" onclick="orgAdicionarNaEquipe('${orgEsc(manager.id)}')" class="og-add"><i class="fa-solid fa-plus mr-1.5"></i>Adicionar corretor</button>` : '';
                 return `<section class="org-team-group" style="--team-color:${color}"><article class="og-equipe${organogramaSelectedTeamId === manager.id ? ' org-team-selected' : ''}">
-                    <button type="button" class="og-equipe-topo" title="${isDiretor ? 'Ver o raio-x da equipe (dias sem atividade e funil)' : 'Abrir o painel desta equipe'}" onclick="${isDiretor ? 'abrirRaioXEquipe' : 'selectOrgTeamCard'}('${orgEsc(manager.id)}')"><i class="fa-solid fa-people-group og-equipe-ico"></i><span class="min-w-0 flex-1 text-left"><span class="og-equipe-nome">${orgEsc(manager.equipe || 'Sem equipe')} (${brokers.length})</span><span class="og-equipe-gestor">${gestora}: ${orgEsc(manager.name)}${orgResumoPapeis(brokers)}</span></span><i class="fa-solid fa-chevron-right text-slate-400 text-xs"></i></button>
+                    <button type="button" class="og-equipe-topo" title="${podeVerGestao() ? 'Ver o raio-x da equipe (dias sem atividade e funil)' : 'Abrir o painel desta equipe'}" onclick="${podeVerGestao() ? 'abrirRaioXEquipe' : 'selectOrgTeamCard'}('${orgEsc(manager.id)}')"><i class="fa-solid fa-people-group og-equipe-ico"></i><span class="min-w-0 flex-1 text-left"><span class="og-equipe-nome">${orgEsc(manager.equipe || 'Sem equipe')} (${brokers.length})</span><span class="og-equipe-gestor">${gestora}: ${orgEsc(manager.name)}${orgResumoPapeis(brokers)}</span></span><i class="fa-solid fa-chevron-right text-slate-400 text-xs"></i></button>
                     <div class="og-membros">${brokers.length ? brokers.map(b => renderBroker(b, color)).join('') : `<div class="og-formacao"><i class="fa-solid fa-people-group"></i>Equipe em formação</div>`}${addBtn}</div>
                 </article></section>`;
             }).join('')}</div>` : '<p class="org-chart-empty text-xs text-slate-500 text-center py-8 px-4 rounded-xl border border-dashed border-slate-700">Adicione gerentes abaixo de você. Eles ficarão alinhados na mesma faixa.</p>';
