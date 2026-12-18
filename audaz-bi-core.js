@@ -1453,35 +1453,65 @@
             if (!m.classList.contains('hidden')) (isEquipe ? renderMetasEquipeTable : renderMetasCorretorTable)();
         }
 
+        // Metas por pessoa (18/12/2026): agrupadas por equipe — gerente primeiro (destacado), depois
+        // os corretores dele. Diretor edita todo mundo (gerentes e corretores); pelo link do gerente,
+        // só os corretores da equipe dele (a linha do gerente fica travada — quem define é o diretor).
         function renderMetasCorretorTable() {
             const wrap = document.getElementById('metasCorretorTableWrap');
             if (!wrap) return;
+            const modoGerente = typeof linkGerente !== 'undefined' && !!linkGerente;
+            const title = document.getElementById('metasPessoaTitle');
+            const description = document.getElementById('metasPessoaDescription');
+            const mg = modoGerente ? linkGerenteManager() : null;
+            if (title) title.textContent = modoGerente ? `Metas dos corretores – ${mg ? (mg.equipe || mg.name) : 'equipe'}` : 'Metas de gerentes e corretores';
+            if (description) description.textContent = modoGerente
+                ? 'Ajuste a meta de dia, semana e mês de cada corretor da sua equipe. A sua meta é definida pelo diretor.'
+                : 'Meta individual de dia, semana e mês. O gerente aparece no topo de cada equipe; pelo link, ele ajusta a dos corretores dele.';
             const ativos = getActiveCorretores();
-
-            if (ativos.length === 0) {
+            const gerentes = organograma.filter(n => n.role === 'Gerente' && n.parentId === 'regional' && !orgPessoaInativa(n.name) && (!modoGerente || (mg && n.id === mg.id)));
+            const usados = new Set();
+            const grupos = gerentes.map(g => {
+                const eq = canonicalRankingTeamName(g.equipe || g.name);
+                const membros = ativos.filter(n => orgPersonKey(n) !== orgPersonKey(g.name) && getRankingTeamForBroker(n) === eq);
+                [g.name, ...membros].forEach(n => usados.add(orgPersonKey(n)));
+                return { titulo: `Equipe ${g.equipe || g.name}`, gerente: g.name, membros };
+            });
+            const resto = ativos.filter(n => !usados.has(orgPersonKey(n)));
+            if (resto.length && !modoGerente) grupos.push({ titulo: 'Sem equipe no organograma', gerente: null, membros: resto });
+            if (!grupos.some(g => g.gerente || g.membros.length)) {
                 wrap.innerHTML = `<p class="text-xs text-slate-500 text-center py-6">Nenhum corretor ativo. Cadastre em "Gerenciar Corretores" primeiro.</p>`;
                 return;
             }
-
+            const nomeMeta = n => Object.keys(metasPorCorretor).find(k => orgPersonKey(k) === orgPersonKey(n)) || n;
             const headCols = METAS_CORRETOR_CAMPOS.map(c => `<th class="p-2 text-center font-bold text-slate-500 whitespace-nowrap">${c.label}</th>`).join('');
-            const bodyRows = ativos.map(nome => {
+            const linha = (nome, ehGerente) => {
+                const chave = nomeMeta(nome);
+                const travado = modoGerente && !gerentePodeEditarMeta(nome);
+                const nomeEsc = orgEsc(JSON.stringify(chave));
                 const cols = METAS_CORRETOR_CAMPOS.map(c => {
-                    const val = (metasPorCorretor[nome] && metasPorCorretor[nome][c.key]) || '';
-                    const nomeEsc = nome.replace(/'/g, "\\'");
-                    const travado = typeof linkGerente !== 'undefined' && linkGerente && !gerentePodeEditarMeta(nome); // gerente não edita a própria meta
-                    return `<td class="p-1.5 text-center"><input type="number" min="0" value="${val}" placeholder="0" ${travado ? 'disabled title="Meta definida pelo diretor"' : ''} onchange="setMetaCorretor('${nomeEsc}', '${c.key}', this.value)" class="w-14 bg-slate-950 border border-slate-800 text-[11px] rounded px-1.5 py-1 text-slate-200 text-center focus:border-brand-500 outline-none"></td>`;
+                    const val = (metasPorCorretor[chave] && metasPorCorretor[chave][c.key]) || '';
+                    return `<td class="p-1.5 text-center"><input type="number" min="0" value="${val}" placeholder="0" ${travado ? 'disabled title="Meta definida pelo diretor"' : ''} onchange="setMetaCorretor(${nomeEsc}, '${c.key}', this.value)" class="w-14 bg-slate-950 border ${ehGerente ? 'border-amber-500/30' : 'border-slate-800'} text-[11px] rounded px-1.5 py-1 text-slate-200 text-center focus:border-brand-500 outline-none disabled:opacity-40"></td>`;
                 }).join('');
-                return `<tr class="border-b border-slate-800/40"><td class="p-2 font-semibold text-slate-200 whitespace-nowrap sticky left-0 bg-slate-900">${nome}</td>${cols}</tr>`;
-            }).join('');
-
+                return `<tr class="border-b border-slate-800/40"><td class="p-2 whitespace-nowrap sticky left-0 bg-slate-900"><span class="font-semibold text-slate-200">${orgEsc(nome)}</span>${ehGerente ? ' <span class="ml-1 text-[9px] font-bold uppercase tracking-wide text-amber-300 border border-amber-500/30 rounded px-1 py-0.5">Gerente</span>' : ''}${travado ? ' <i class="fa-solid fa-lock text-[9px] text-slate-500 ml-1" title="Meta definida pelo diretor"></i>' : ''}</td>${cols}</tr>`;
+            };
+            const corpo = grupos.map(g => `<tr><td colspan="${METAS_CORRETOR_CAMPOS.length + 1}" class="px-2 pt-3 pb-1 text-[10px] font-black uppercase tracking-wider text-sky-300 bg-slate-900"><span class="sticky left-2">${orgEsc(g.titulo)}</span></td></tr>`
+                + (g.gerente ? linha(g.gerente, true) : '') + g.membros.map(n => linha(n, false)).join('')).join('');
             wrap.innerHTML = `
                 <table class="w-full text-xs border-collapse">
-                    <thead><tr class="border-b border-slate-700">
-                        <th class="p-2 text-left font-bold text-slate-500 sticky left-0 bg-slate-900">Corretor</th>
+                    <thead class="sticky top-0 z-10 bg-slate-900"><tr class="border-b border-slate-700">
+                        <th class="p-2 text-left font-bold text-slate-500 sticky left-0 bg-slate-900">Pessoa</th>
                         ${headCols}
                     </tr></thead>
-                    <tbody>${bodyRows}</tbody>
+                    <tbody>${corpo}</tbody>
                 </table>`;
         }
+        // Atalho da barra lateral (diretor): abre as metas por pessoa direto, sem passar pelos Rankings.
+        function abrirMetasPorPessoa() {
+            if (typeof quickRankingMode !== 'undefined') quickRankingMode = 'corretor';
+            const m = document.getElementById('metasCorretorModal');
+            if (m && !m.classList.contains('hidden')) m.classList.add('hidden');
+            toggleMetasCorretorModal();
+        }
+
 
         
