@@ -41,7 +41,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 
-        <link rel="stylesheet" href="./audaz-bi.css?v=visao-placar-min-20261217">
+        <link rel="stylesheet" href="./audaz-bi.css?v=link-gerente-20261218">
 </head>
 <body class="text-slate-100 min-h-screen overflow-x-hidden">
 
@@ -88,6 +88,11 @@
                     <button onclick="abrirMetasGerais()" id="btnMetasGerais" class="diretor-locked w-full mt-2 py-2 px-3 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-slate-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 border border-slate-700 transition duration-150" disabled>
                         <i class="fa-solid fa-bullseye text-amber-400"></i>
                         Metas (dia, semana e mês)
+                    </button>
+
+                    <button onclick="abrirLinksGerentes()" id="btnLinksGerentes" class="diretor-locked w-full mt-2 py-2 px-3 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-slate-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 border border-slate-700 transition duration-150" disabled>
+                        <i class="fa-solid fa-link text-emerald-400"></i>
+                        Links dos gerentes
                     </button>
 
                     <button onclick="toggleMesesComerciaisModal()" id="btnMesesComerciais" class="diretor-locked w-full mt-2 py-2 px-3 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-slate-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 border border-slate-700 transition duration-150" disabled>
@@ -1346,7 +1351,7 @@
                         <p id="calendarSubtitle" class="text-xs text-slate-400">Acompanhe a produtividade diária da equipe.</p>
                         <div class="inline-flex items-center gap-1 mt-3 bg-slate-900/80 p-1 rounded-xl border border-slate-800">
                             <button onclick="setCalendarTab('production')" id="calTab-production" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">Produção</button>
-                            <button onclick="setCalendarTab('forecast')" id="calTab-forecast" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">Previsão de atendimentos</button>
+                            <button onclick="setCalendarTab('forecast')" id="calTab-forecast" class="px-3 py-1.5 rounded-lg text-xs font-bold transition"><i class="fa-regular fa-calendar mr-1"></i>Agenda</button>
                         </div>
                     </div>
                     <div class="flex items-center gap-3">
@@ -1993,11 +1998,12 @@
     </div>
 
     <!-- Lógica do BI separada do documento para facilitar manutenção. -->
-    <script src="./audaz-bi-core.js?v=metas-gerais-20261217"></script>
-    <script src="./audaz-bi-data.js?v=agenda-dedup-20261217"></script>
-    <script src="./audaz-bi-filters.js?v=leads-painel-20261215"></script>
-    <script src="./audaz-bi-analytics.js?v=ritmo-leads-20261217"></script>
-    <script src="./audaz-bi-visao.js?v=visao-placar-min-20261217"></script>
+    <script src="./audaz-bi-core.js?v=link-gerente-20261218"></script>
+    <script src="./audaz-bi-data.js?v=link-gerente-20261218"></script>
+    <script src="./audaz-bi-filters.js?v=link-gerente-20261218"></script>
+    <script src="./audaz-bi-analytics.js?v=link-gerente-20261218"></script>
+    <script src="./audaz-bi-visao.js?v=link-gerente-20261218"></script>
+    <script src="./audaz-bi-gerente.js?v=link-gerente-20261218"></script>
     <script src="./audaz-bi-calendar.js?v=leads-painel-20261215"></script>
     <script src="./audaz-bi-notas.js?v=notas-20261031b"></script>
     <script src="./audaz-bi-calc.js?v=calc-20261031"></script>
