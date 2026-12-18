@@ -74,7 +74,7 @@
             section.dataset.scopeClicksReady = '1';
             // Diretor: número do cartão → clientes; cartão completo do corretor → raio-x (dias sem + funil).
             const acaoDiretor = event => {
-                if (!isDiretor) return false;
+                if (!podeVerGestao()) return false;
                 const stat = event.target.closest('[data-org-stat]');
                 if (stat) { abrirClientesOrgDoElemento(stat); return true; }
                 const card = event.target.closest('.og-membro-card');
@@ -3245,7 +3245,7 @@
         // Visão Geral é só pra quem tem login de diretor; quem não tem abre/fica no Organograma (Equipe).
         let visaoInicialAutomatica = false;
         function switchView(viewName) {
-            if (typeof linkGerente !== 'undefined' && linkGerente && (viewName === 'visao' || viewName === 'plantoes')) viewName = 'dashboard'; // link do gerente: telas regionais ficam de fora
+            if (typeof linkGerente !== 'undefined' && linkGerente && (viewName === 'visao' || viewName === 'plantoes')) viewName = 'organograma'; // link do gerente: telas regionais ficam de fora
             if (viewName === 'visao' && !isDiretor) viewName = 'organograma';
             if (viewName !== 'organograma') visaoInicialAutomatica = false;
             activeView = viewName;
@@ -3866,7 +3866,7 @@
             // de exibição (os dados chegam depois e o applyFilters redesenha a Tela sozinho).
             try {
                 const qs = new URLSearchParams(location.search);
-                if (typeof iniciarLinkGerente === 'function' && iniciarLinkGerente()) switchView('dashboard');
+                if (typeof iniciarLinkGerente === 'function' && iniciarLinkGerente()) switchView('organograma');
                 else if (qs.get('tela') === '1' || location.hash === '#tela') setTimeout(() => switchView('tela'), 0);
                 else { visaoInicialAutomatica = !isDiretor; switchView('visao'); }
             } catch (e) {}
