@@ -90,6 +90,11 @@
                         Metas (dia, semana e mês)
                     </button>
 
+                    <button onclick="abrirMetasPorPessoa()" id="btnMetasPorPessoa" class="diretor-locked w-full mt-2 py-2 px-3 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-slate-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 border border-slate-700 transition duration-150" disabled>
+                        <i class="fa-solid fa-user-tag text-amber-400"></i>
+                        Metas de gerentes e corretores
+                    </button>
+
                     <button onclick="abrirLinksGerentes()" id="btnLinksGerentes" class="diretor-locked w-full mt-2 py-2 px-3 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-slate-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 border border-slate-700 transition duration-150" disabled>
                         <i class="fa-solid fa-link text-emerald-400"></i>
                         Links dos gerentes
@@ -1998,7 +2003,7 @@
     </div>
 
     <!-- Lógica do BI separada do documento para facilitar manutenção. -->
-    <script src="./audaz-bi-core.js?v=gerente-cofre-20261218"></script>
+    <script src="./audaz-bi-core.js?v=metas-pessoa-20261218"></script>
     <script src="./audaz-bi-data.js?v=gerente-cofre-20261218"></script>
     <script src="./audaz-bi-filters.js?v=gerente-cofre-20261218"></script>
     <script src="./audaz-bi-analytics.js?v=gerente-cofre-20261218"></script>
