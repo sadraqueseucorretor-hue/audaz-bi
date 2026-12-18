@@ -1341,6 +1341,7 @@
         }
         function setMetaCorretor(nome, campo, val) {
             const n = parseInt(String(val).replace(/\D/g, '')) || 0;
+            if (typeof linkGerente !== 'undefined' && linkGerente) { salvarMetaGerente(nome, campo, n); return; } // link do gerente: vai pra fila do diretor
             if (!metasPorCorretor[nome]) metasPorCorretor[nome] = {};
             metasPorCorretor[nome][campo] = n;
             saveLocalSetting(`${appId}-metas-corretor`, JSON.stringify(metasPorCorretor));
@@ -1412,7 +1413,7 @@
                 const cols = METAS_CORRETOR_CAMPOS.map(c => {
                     const val = getMetaEquipe(equipe, c.key) || '';
                     const equipeEsc = equipe.replace(/'/g, "\\'");
-                    return `<td class="p-1.5 text-center"><input type="number" min="0" value="${val}" placeholder="0" onchange="setMetaEquipe('${equipeEsc}', '${c.key}', this.value)" class="w-14 bg-slate-950 border border-slate-800 text-[11px] rounded px-1.5 py-1 text-slate-200 text-center focus:border-brand-500 outline-none"></td>`;
+                    return `<td class="p-1.5 text-center"><input type="number" min="0" value="${val}" placeholder="0" onchange="setMetaEquipe('${equipeEsc}', '${c.key}', this.value)" class="w-14 bg-slate-950 border border-slate-800 text-[11px] rounded px-1.5 py-1 text-slate-200 text-center focus:border-brand-500 outline-none disabled:opacity-40"></td>`;
                 }).join('');
                 return `<tr class="border-b border-slate-800/40"><td class="p-2 font-semibold text-slate-200 whitespace-nowrap sticky left-0 bg-slate-900">${orgEsc(equipe)}</td>${cols}</tr>`;
             }).join('');
@@ -1467,7 +1468,8 @@
                 const cols = METAS_CORRETOR_CAMPOS.map(c => {
                     const val = (metasPorCorretor[nome] && metasPorCorretor[nome][c.key]) || '';
                     const nomeEsc = nome.replace(/'/g, "\\'");
-                    return `<td class="p-1.5 text-center"><input type="number" min="0" value="${val}" placeholder="0" onchange="setMetaCorretor('${nomeEsc}', '${c.key}', this.value)" class="w-14 bg-slate-950 border border-slate-800 text-[11px] rounded px-1.5 py-1 text-slate-200 text-center focus:border-brand-500 outline-none"></td>`;
+                    const travado = typeof linkGerente !== 'undefined' && linkGerente && !gerentePodeEditarMeta(nome); // gerente não edita a própria meta
+                    return `<td class="p-1.5 text-center"><input type="number" min="0" value="${val}" placeholder="0" ${travado ? 'disabled title="Meta definida pelo diretor"' : ''} onchange="setMetaCorretor('${nomeEsc}', '${c.key}', this.value)" class="w-14 bg-slate-950 border border-slate-800 text-[11px] rounded px-1.5 py-1 text-slate-200 text-center focus:border-brand-500 outline-none"></td>`;
                 }).join('');
                 return `<tr class="border-b border-slate-800/40"><td class="p-2 font-semibold text-slate-200 whitespace-nowrap sticky left-0 bg-slate-900">${nome}</td>${cols}</tr>`;
             }).join('');
