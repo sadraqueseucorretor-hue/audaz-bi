@@ -3867,6 +3867,7 @@
             try {
                 const qs = new URLSearchParams(location.search);
                 if (typeof iniciarCofresDiretor === 'function' && !new URLSearchParams(location.search).get('g')) iniciarCofresDiretor(); // diretor: mantém os cofres dos links
+                if (typeof iniciarIntegracao === 'function' && !new URLSearchParams(location.search).get('g')) iniciarIntegracao(); // diretor: processa a fila da Integração Salesforce
                 if (typeof iniciarLinkGerente === 'function' && iniciarLinkGerente()) switchView('organograma');
                 else if (qs.get('tela') === '1' || location.hash === '#tela') setTimeout(() => switchView('tela'), 0);
                 else { visaoInicialAutomatica = !isDiretor; switchView('visao'); }
