@@ -446,3 +446,19 @@ body {
         .lg-btn-pri { background:#0284c7; border-color:#0284c7; color:#fff; }
         .lg-btn-perigo { color:#fda4af; border-color:rgba(244,63,94,.4); }
         @media (max-width:640px) { .lg-linha { grid-template-columns:1fr; } .lg-linha > div:last-child { justify-content:flex-start; } }
+        /* ===== Filtros compactos do Detalhamento (18/12/2026) ===== */
+        .df-caixa { width:100%; background:rgba(2,6,23,.5); border:1px solid #1e293b; border-radius:.6rem; padding:.5rem .6rem; }
+        .df-barra { display:flex; flex-wrap:wrap; align-items:flex-end; gap:.45rem .5rem; }
+        .df-campo { display:flex; flex-direction:column; gap:.15rem; min-width:0; }
+        .df-campo > span { font-size:.58rem; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#64748b; padding-left:.15rem; }
+        .df-campo select { max-width:200px; background:#0f172a; border:1px solid #334155; border-radius:.45rem; color:#cbd5e1; font-size:.7rem; font-weight:600; padding:.28rem .45rem; outline:none; cursor:pointer; }
+        .df-campo select:hover { border-color:#475569; }
+        .df-campo.df-ativo > span { color:#6ee7b7; }
+        .df-campo.df-ativo select { border-color:rgba(16,185,129,.6); color:#a7f3d0; background:rgba(16,185,129,.08); }
+        .df-barra > label:not(.df-campo) { flex-direction:column; align-items:flex-start; gap:.15rem; font-size:.58rem; letter-spacing:.06em; }
+        .df-barra > label:not(.df-campo) select { font-size:.7rem; padding:.28rem .45rem; }
+        .df-acoes { margin-left:auto; display:flex; align-items:center; gap:.25rem; }
+        .df-toggle { font-size:.68rem; font-weight:700; color:#7dd3fc; border:1px solid #334155; border-radius:.45rem; padding:.3rem .6rem; white-space:nowrap; }
+        .df-toggle:hover { border-color:#38bdf8; color:#fff; }
+        .df-lista { max-height:min(58vh, 640px); min-height:200px; }
+        @media (max-width:640px) { .df-campo { flex:1 1 45%; } .df-campo select { max-width:none; width:100%; } .df-acoes { margin-left:0; width:100%; justify-content:flex-end; } }
