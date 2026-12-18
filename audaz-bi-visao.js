@@ -404,7 +404,7 @@
 
         // Cartão do rodapé da Visão Geral.
         function visaoAgendaCard() {
-            const todos = typeof agendaDataset !== 'undefined' ? agendaDataset : [];
+            const todos = visaoAgFonte();
             const hojeIso = visaoIso(new Date()), rem = visaoAgRemarcacoes(todos);
             const hoje = todos.filter(r => vgAgDia(r) === hojeIso).sort(vgAgOrdem);
             const cont = {}; hoje.forEach(r => { const k = visaoAgStatus(r, hojeIso, rem); cont[k] = (cont[k] || 0) + 1; });
@@ -448,6 +448,24 @@
             return `<div class="vg-cal-grade">${['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map(w => `<div class="vg-cal-sem">${w}</div>`).join('')}${cel.join('')}</div>
                 <div class="flex flex-wrap gap-1.5 mt-3 text-[10px] text-slate-400">${Object.keys(VG_AG_ST).map(k => `<span class="vg-cal-st ${VG_AG_ST[k].cls}"><i class="fa-solid ${VG_AG_ST[k].ico}"></i>${VG_AG_ST[k].rot}</span>`).join('')}<span class="ml-auto">Clique num dia para ver a lista</span></div>`;
         }
+        // Controles da agenda: usados no modal (Visão Geral) e embutidos na aba Calendário → "Agenda"
+        // (18/12/2026, no lugar da antiga "Previsão de atendimentos"). Os elementos são achados por
+        // data-vgag dentro do "host" atual — modal aberto tem prioridade sobre o embutido.
+        function visaoAgControlesHtml() {
+            return `<div class="flex flex-wrap items-center gap-2">
+                            <div class="vg-ag-seg">${['dia', 'semana', 'mes', 'cal'].map(m => `<button type="button" data-vg-modo="${m}" onclick="visaoAgModo('${m}')">${{ dia: 'Dia', semana: 'Semana', mes: 'Mês', cal: '<i class="fa-regular fa-calendar-days mr-1"></i>Calendário' }[m]}</button>`).join('')}</div>
+                            <div class="flex items-center gap-1"><button type="button" class="vg-ag-nav" onclick="visaoAgNavegar(-1)" aria-label="Anterior"><i class="fa-solid fa-chevron-left"></i></button><button type="button" class="vg-ag-nav px-2.5 text-[11px] font-bold" onclick="visaoAgHoje()">Hoje</button><button type="button" class="vg-ag-nav" onclick="visaoAgNavegar(1)" aria-label="Próximo"><i class="fa-solid fa-chevron-right"></i></button></div>
+                            <input type="date" data-vgag="data" class="vg-ag-input" onchange="if(this.value){visaoAg.ref=this.value;visaoAgRender();}">
+                            <div data-vgag="rotulo" class="text-[13px] font-bold text-slate-200 capitalize"></div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 mt-2.5">
+                            <select data-vgag="equipe" class="vg-ag-input" onchange="visaoAg.equipe=this.value;visaoAg.corretor='';visaoAgRender()"></select>
+                            <select data-vgag="corretor" class="vg-ag-input" onchange="visaoAg.corretor=this.value;visaoAgRender()"></select>
+                            <input type="search" data-vgag="busca" class="vg-ag-input flex-1 min-w-[160px]" placeholder="Buscar cliente, empreendimento…" oninput="visaoAg.busca=this.value;visaoAgRender()">
+                        </div>`;
+        }
+        function visaoAgHost() { return document.getElementById('visaoAgendaModal') || document.getElementById('calendarAgendaHost'); }
+        const visaoAgFonte = () => (typeof agendaDataset !== 'undefined' ? agendaDataset : []).filter(r => typeof linkGerentePermite !== 'function' || linkGerentePermite(r.Corretor));
         function visaoAbrirAgenda() {
             visaoAg = { ref: visaoIso(new Date()), modo: 'dia', status: '', equipe: '', corretor: '', busca: '' };
             fecharVisaoAgenda();
@@ -455,24 +473,26 @@
                 <div class="w-full max-w-5xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl flex flex-col max-h-[calc(100vh-1rem)] sm:max-h-[calc(100vh-2rem)]">
                     <div class="p-4 pb-3 border-b border-slate-800">
                         <div class="flex items-center justify-between gap-2 mb-3"><div class="text-base font-black text-white"><i class="fa-regular fa-calendar text-sky-400 mr-2"></i>Agenda da Regional</div><button onclick="fecharVisaoAgenda()" class="text-slate-400 hover:text-white h-8 w-8" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></div>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <div class="vg-ag-seg">${['dia', 'semana', 'mes', 'cal'].map(m => `<button type="button" data-vg-modo="${m}" onclick="visaoAgModo('${m}')">${{ dia: 'Dia', semana: 'Semana', mes: 'Mês', cal: '<i class="fa-regular fa-calendar-days mr-1"></i>Calendário' }[m]}</button>`).join('')}</div>
-                            <div class="flex items-center gap-1"><button type="button" class="vg-ag-nav" onclick="visaoAgNavegar(-1)" aria-label="Anterior"><i class="fa-solid fa-chevron-left"></i></button><button type="button" class="vg-ag-nav px-2.5 text-[11px] font-bold" onclick="visaoAgHoje()">Hoje</button><button type="button" class="vg-ag-nav" onclick="visaoAgNavegar(1)" aria-label="Próximo"><i class="fa-solid fa-chevron-right"></i></button></div>
-                            <input type="date" id="vgAgData" class="vg-ag-input" onchange="if(this.value){visaoAg.ref=this.value;visaoAgRender();}">
-                            <div id="vgAgRotulo" class="text-[13px] font-bold text-slate-200 capitalize"></div>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-2 mt-2.5">
-                            <select id="vgAgEquipe" class="vg-ag-input" onchange="visaoAg.equipe=this.value;visaoAg.corretor='';visaoAgRender()"></select>
-                            <select id="vgAgCorretor" class="vg-ag-input" onchange="visaoAg.corretor=this.value;visaoAgRender()"></select>
-                            <input type="search" id="vgAgBusca" class="vg-ag-input flex-1 min-w-[160px]" placeholder="Buscar cliente, empreendimento…" oninput="visaoAg.busca=this.value;visaoAgRender()">
-                        </div>
+                        ${visaoAgControlesHtml()}
                     </div>
-                    <div id="vgAgKpis" class="px-4 pt-3"></div>
-                    <div id="vgAgLista" class="px-4 pb-4 pt-2 overflow-y-auto flex-1"></div>
+                    <div data-vgag="kpis" class="px-4 pt-3"></div>
+                    <div data-vgag="lista" class="px-4 pb-4 pt-2 overflow-y-auto flex-1"></div>
                 </div></div>`);
             visaoAgRender();
         }
-        function fecharVisaoAgenda() { const m = document.getElementById('visaoAgendaModal'); if (m) m.remove(); }
+        // Aba Calendário → Agenda: monta uma vez e depois só re-renderiza (mantém filtros e foco).
+        function montarAgendaCalendario() {
+            const painel = document.getElementById('calendarForecastPanel'); if (!painel) return;
+            if (!document.getElementById('calendarAgendaHost')) {
+                visaoAg = { ref: visaoIso(new Date()), modo: 'cal', status: '', equipe: '', corretor: '', busca: '' };
+                painel.innerHTML = `<div id="calendarAgendaHost" class="bg-slate-900/40 rounded-2xl border border-slate-800">
+                    <div class="p-4 pb-3 border-b border-slate-800">${visaoAgControlesHtml()}</div>
+                    <div data-vgag="kpis" class="px-4 pt-3"></div>
+                    <div data-vgag="lista" class="px-4 pb-4 pt-2"></div></div>`;
+            }
+            if (!document.getElementById('visaoAgendaModal')) visaoAgRender();
+        }
+        function fecharVisaoAgenda() { const m = document.getElementById('visaoAgendaModal'); if (m) { m.remove(); if (document.getElementById('calendarAgendaHost')) montarAgendaCalendario(); } }
         function visaoAgModo(m) { visaoAg.modo = m; visaoAgRender(); }
         function visaoAgHoje() { visaoAg.ref = visaoIso(new Date()); visaoAgRender(); }
         function visaoAgNavegar(dir) {
@@ -489,8 +509,9 @@
             showToast(st ? (st === 'compareceu' ? 'Marcado: compareceu.' : 'Marcado: não compareceu.') : 'Confere desfeito — voltou pro status da planilha/Salesforce.');
         }
         function visaoAgRender() {
-            const modal = document.getElementById('visaoAgendaModal'); if (!modal) return;
-            const todos = typeof agendaDataset !== 'undefined' ? agendaDataset : [];
+            const modal = visaoAgHost(); if (!modal) return;
+            const ag = k => modal.querySelector(`[data-vgag="${k}"]`);
+            const todos = visaoAgFonte();
             const hojeIso = visaoIso(new Date()), rem = visaoAgRemarcacoes(todos), jan = visaoAgJanela();
             const eqDe = n => (n && getRankingTeamForBroker(n)) || 'Sem equipe';
             const naJanela = todos.filter(r => { const d = vgAgDia(r); return d && d >= jan.ini && d <= jan.fim; });
@@ -500,11 +521,11 @@
             const doEq = naJanela.filter(r => !visaoAg.equipe || eqDe(r.Corretor) === visaoAg.equipe);
             const corretores = [...new Set(doEq.map(r => r.Corretor).filter(Boolean))].sort((a, b) => a.localeCompare(b));
             if (visaoAg.corretor && !corretores.includes(visaoAg.corretor)) corretores.push(visaoAg.corretor);
-            const selEq = document.getElementById('vgAgEquipe'), selCo = document.getElementById('vgAgCorretor');
+            const selEq = ag('equipe'), selCo = ag('corretor');
             selEq.innerHTML = `<option value="">Todas as equipes</option>${equipes.map(e => `<option value="${orgEsc(e)}" ${e === visaoAg.equipe ? 'selected' : ''}>${orgEsc(e)}</option>`).join('')}`;
             selCo.innerHTML = `<option value="">Todos os corretores</option>${corretores.map(c => `<option value="${orgEsc(c)}" ${c === visaoAg.corretor ? 'selected' : ''}>${orgEsc(c)}</option>`).join('')}`;
-            document.getElementById('vgAgData').value = visaoAg.ref;
-            document.getElementById('vgAgRotulo').textContent = jan.rot;
+            ag('data').value = visaoAg.ref;
+            ag('rotulo').textContent = jan.rot;
             modal.querySelectorAll('[data-vg-modo]').forEach(b => b.classList.toggle('vg-ag-seg-sel', b.dataset.vgModo === visaoAg.modo));
             const q = stripDiacritics(visaoAg.busca || '').toLowerCase().trim();
             const base = doEq.filter(r => (!visaoAg.corretor || r.Corretor === visaoAg.corretor)
@@ -513,12 +534,12 @@
             const cont = { veio: 0, naoveio: 0, remarcou: 0, pendente: 0, agendada: 0 }; comSt.forEach(x => cont[x.k]++);
             const decididos = cont.veio + cont.naoveio + cont.remarcou;
             const taxa = decididos ? Math.round(cont.veio / decididos * 100) : null;
-            document.getElementById('vgAgKpis').innerHTML = `<div class="grid grid-cols-3 sm:grid-cols-7 gap-1.5">
+            ag('kpis').innerHTML = `<div class="grid grid-cols-3 sm:grid-cols-7 gap-1.5">
                 <button type="button" class="vg-ag-kpi ${!visaoAg.status ? 'vg-ag-kpi-sel' : ''}" onclick="visaoAgFiltrarStatus('')"><span>Total</span><b>${comSt.length}</b></button>
                 ${Object.keys(VG_AG_ST).map(k => `<button type="button" class="vg-ag-kpi ${VG_AG_ST[k].cls} ${visaoAg.status === k ? 'vg-ag-kpi-sel' : ''}" onclick="visaoAgFiltrarStatus('${k}')" title="Filtrar: ${VG_AG_ST[k].rot}"><span><i class="fa-solid ${VG_AG_ST[k].ico} mr-1"></i>${VG_AG_ST[k].rot}</span><b>${cont[k]}</b></button>`).join('')}
                 <div class="vg-ag-kpi" title="Compareceram ÷ (compareceram + não vieram + remarcaram)"><span>Comparecimento</span><b>${taxa === null ? '—' : taxa + '%'}</b></div></div>`;
             const vis = comSt.filter(x => !visaoAg.status || x.k === visaoAg.status).sort((a, b) => vgAgOrdem(a.r, b.r));
-            if (!vis.length && visaoAg.modo !== 'cal') { document.getElementById('vgAgLista').innerHTML = `<p class="text-[13px] text-slate-500 py-8 text-center">Nenhum agendamento ${visaoAg.status ? `"${VG_AG_ST[visaoAg.status].rot.toLowerCase()}" ` : ''}neste período.</p>`; return; }
+            if (!vis.length && visaoAg.modo !== 'cal') { ag('lista').innerHTML = `<p class="text-[13px] text-slate-500 py-8 text-center">Nenhum agendamento ${visaoAg.status ? `"${VG_AG_ST[visaoAg.status].rot.toLowerCase()}" ` : ''}neste período.</p>`; return; }
             const pode = typeof isDiretor !== 'undefined' && isDiretor;
             const btn = (chave, st, rot, cls) => `<button type="button" class="vg-ag-btn ${cls}" onclick="visaoAgConferir('${encodeURIComponent(chave)}','${st}')">${rot}</button>`;
             const linha = ({ r, k }) => {
@@ -542,9 +563,9 @@
                 </div>`;
             };
             const porDia = {}; vis.forEach(x => (porDia[vgAgDia(x.r)] = porDia[vgAgDia(x.r)] || []).push(x));
-            if (visaoAg.modo === 'cal') { document.getElementById('vgAgLista').innerHTML = visaoAgCalendario(jan, vis, hojeIso); return; }
-            document.getElementById('vgAgLista').classList.toggle('vg-ag-semhora', !vis.some(x => x.r['Horário']));
-            document.getElementById('vgAgLista').innerHTML = Object.keys(porDia).sort().map(d => {
+            if (visaoAg.modo === 'cal') { ag('lista').innerHTML = visaoAgCalendario(jan, vis, hojeIso); return; }
+            ag('lista').classList.toggle('vg-ag-semhora', !vis.some(x => x.r['Horário']));
+            ag('lista').innerHTML = Object.keys(porDia).sort().map(d => {
                 const dt = vgAgDate(d), xs = porDia[d];
                 const c = k => xs.filter(x => x.k === k).length;
                 return `<div class="mb-3"><div class="vg-ag-dia ${d === hojeIso ? 'vg-ag-dia-hoje' : ''}"><span class="capitalize">${dt.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}${d === hojeIso ? ' · hoje' : ''}</span><span class="text-slate-500 font-semibold normal-case">${xs.length} agend.${c('veio') ? ` · ${c('veio')} vieram` : ''}${c('naoveio') ? ` · ${c('naoveio')} não vieram` : ''}${c('remarcou') ? ` · ${c('remarcou')} remarcaram` : ''}</span></div>${xs.map(linha).join('')}</div>`;
