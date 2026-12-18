@@ -436,3 +436,13 @@ body {
         .vg-pl-topo:hover { background:rgba(30,41,59,.4); }
         #visaoPlacar:has(table.hidden, .hidden) .vg-pl-topo { border-bottom:0; }
         .vg-pl-tog { color:#7dd3fc; font-weight:700; border:1px solid #334155; border-radius:.4rem; padding:.15rem .5rem; white-space:nowrap; }
+        /* ===== LINK DO GERENTE (18/12/2026) ===== */
+        .lg-banner { display:flex; align-items:center; gap:.5rem; font-size:.8rem; color:#cbd5e1; background:rgba(14,165,233,.08); border:1px solid rgba(14,165,233,.3); border-radius:.75rem; padding:.55rem .9rem; margin-bottom:.75rem; }
+        .modo-gerente #navLinkVisao, .modo-gerente #navLinkPlantoes, .modo-gerente .diretor-locked, .modo-gerente #btnLinksGerentes { display:none !important; }
+        .lg-linha { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto; align-items:center; gap:.6rem; border:1px solid #1e293b; background:#0f172a; border-radius:.75rem; padding:.6rem .7rem; }
+        .lg-url { width:100%; min-width:0; background:#020617; border:1px solid #334155; border-radius:.45rem; color:#7dd3fc; font-size:.68rem; padding:.3rem .45rem; }
+        .lg-btn { font-size:.68rem; font-weight:700; color:#cbd5e1; border:1px solid #334155; border-radius:.45rem; padding:.28rem .55rem; white-space:nowrap; }
+        .lg-btn:hover { border-color:#38bdf8; color:#fff; }
+        .lg-btn-pri { background:#0284c7; border-color:#0284c7; color:#fff; }
+        .lg-btn-perigo { color:#fda4af; border-color:rgba(244,63,94,.4); }
+        @media (max-width:640px) { .lg-linha { grid-template-columns:1fr; } .lg-linha > div:last-child { justify-content:flex-start; } }
