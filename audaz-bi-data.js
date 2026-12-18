@@ -3866,6 +3866,7 @@
             // de exibição (os dados chegam depois e o applyFilters redesenha a Tela sozinho).
             try {
                 const qs = new URLSearchParams(location.search);
+                if (typeof iniciarCofresDiretor === 'function' && !new URLSearchParams(location.search).get('g')) iniciarCofresDiretor(); // diretor: mantém os cofres dos links
                 if (typeof iniciarLinkGerente === 'function' && iniciarLinkGerente()) switchView('organograma');
                 else if (qs.get('tela') === '1' || location.hash === '#tela') setTimeout(() => switchView('tela'), 0);
                 else { visaoInicialAutomatica = !isDiretor; switchView('visao'); }
@@ -4096,7 +4097,7 @@
                 if (data.corretorFotos && typeof data.corretorFotos === 'object') { corretorFotos = data.corretorFotos; saveLocalSetting(`${appId}-corretor-fotos`, JSON.stringify(corretorFotos)); preloadAllCorretorFotos(); }
                 if (data.metasMensais && typeof data.metasMensais === 'object') { metasMensais = Object.assign({ vgv: 5000000, vendas: 20, analises: 100, aprovacoes: 60, prospeccao: 0, agendamentos: 0, compareceu: 0 }, data.metasMensais); saveLocalSetting(`${appId}-metas-mensais`, JSON.stringify(metasMensais)); }
                 if (data.rankingsMetas && typeof data.rankingsMetas === 'object') { rankingsMetas = data.rankingsMetas; saveLocalSetting(`${appId}-rankings-metas`, JSON.stringify(rankingsMetas)); }
-                if (data.metasPorCorretor && typeof data.metasPorCorretor === 'object') { metasPorCorretor = data.metasPorCorretor; saveLocalSetting(`${appId}-metas-corretor`, JSON.stringify(metasPorCorretor)); }
+                if (data.metasPorCorretor && typeof data.metasPorCorretor === 'object') { metasPorCorretor = data.metasPorCorretor; saveLocalSetting(`${appId}-metas-corretor`, JSON.stringify(metasPorCorretor)); if (typeof reaplicarMetasPendentesGerente === 'function') reaplicarMetasPendentesGerente(); }
                 if (data.metasPorEquipe && typeof data.metasPorEquipe === 'object') { metasPorEquipe = data.metasPorEquipe; saveLocalSetting(`${appId}-metas-equipe`, JSON.stringify(metasPorEquipe)); }
                 if (data.vendasMode === 'gerais' || data.vendasMode === 'finalizadas') { vendasMode = data.vendasMode; saveLocalSetting(`${appId}-vendas-mode`, vendasMode); }
                 if (typeof data.gsheetsUrl === 'string' && data.gsheetsUrl) { googleSheetsUrl = data.gsheetsUrl; saveLocalSetting(`${appId}-gsheets-url`, googleSheetsUrl); }
