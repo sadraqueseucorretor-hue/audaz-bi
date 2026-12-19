@@ -462,3 +462,12 @@ body {
         .df-toggle:hover { border-color:#38bdf8; color:#fff; }
         .df-lista { max-height:min(58vh, 640px); min-height:200px; }
         @media (max-width:640px) { .df-campo { flex:1 1 45%; } .df-campo select { max-width:none; width:100%; } .df-acoes { margin-left:0; width:100%; justify-content:flex-end; } }
+
+/* Integração Salesforce: aviso no BI inteiro (19/12/2026) */
+.integ-alerta{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:60;max-width:min(760px,calc(100vw - 32px));display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:12px;font-size:12px;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.45);border:1px solid}
+.integ-alerta span{cursor:pointer;flex:1;line-height:1.35}
+.integ-alerta button{opacity:.7;padding:0 2px}.integ-alerta button:hover{opacity:1}
+.integ-alerta-amber{background:#3a2a06;border-color:rgba(245,158,11,.55);color:#fde68a}
+.integ-alerta-rose{background:#3b0d16;border-color:rgba(244,63,94,.55);color:#fecdd3}
+.integ-btn-alerta{border-color:rgba(245,158,11,.7)!important;box-shadow:0 0 0 1px rgba(245,158,11,.35)}
+@media print{.integ-alerta{display:none}}
