@@ -85,7 +85,10 @@
             const ws = wb.Sheets[wb.SheetNames[0]];
             if (!ws) throw new Error('Planilha sem abas.');
             const matriz = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true });
-            const iCab = matriz.findIndex(l => (l || []).filter(c => String(c).trim()).length >= 3);
+            // Cabeçalho = 1ª linha com uma coluna conhecida (o "Relatório formatado" traz título e filtros antes).
+            const conhecidas = new Set(['nome do corretor', 'nome da oportunidade', 'codigo do agendamento', 'usuario responsavel atual']);
+            let iCab = matriz.findIndex(l => (l || []).some(c => conhecidas.has(integChaveCol(c))));
+            if (iCab < 0) iCab = matriz.findIndex(l => (l || []).filter(c => String(c).trim()).length >= 3);
             const linhas = XLSX.utils.sheet_to_json(ws, { defval: '', raw: true, range: iCab > 0 ? iCab : 0 });
             return { matriz, linhas };
         }
