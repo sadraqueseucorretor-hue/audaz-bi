@@ -471,3 +471,15 @@ body {
 .integ-alerta-rose{background:#3b0d16;border-color:rgba(244,63,94,.55);color:#fecdd3}
 .integ-btn-alerta{border-color:rgba(245,158,11,.7)!important;box-shadow:0 0 0 1px rgba(245,158,11,.35)}
 @media print{.integ-alerta{display:none}}
+
+/* Status fixo do Salesforce (topo + barra lateral), 19/12/2026 */
+.sf-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap;flex-shrink:0;max-width:100%}
+.sf-lateral{display:block;padding:8px 10px;border-radius:10px;border:1px solid}
+.sf-chip-ponto{height:7px;width:7px;border-radius:999px;background:currentColor;flex-shrink:0}
+.sf-chip-verde{color:#6ee7b7;background:rgba(16,185,129,.10);border-color:rgba(16,185,129,.35)}
+.sf-chip-amarelo{color:#fcd34d;background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.45)}
+.sf-chip-amarelo .sf-chip-ponto,.sf-chip-vermelho .sf-chip-ponto{animation:sfPulso 1.2s ease-in-out infinite}
+.sf-chip-vermelho{color:#fda4af;background:rgba(244,63,94,.12);border-color:rgba(244,63,94,.45)}
+.sf-chip-cinza{color:#94a3b8;background:rgba(148,163,184,.08);border-color:rgba(148,163,184,.25)}
+@keyframes sfPulso{0%,100%{opacity:1}50%{opacity:.3}}
+@media print{.sf-chip,.sf-lateral{display:none!important}}
