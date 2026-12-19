@@ -18,7 +18,8 @@
         const INTEG_MAX_BYTES = 10 * 1024 * 1024;
         const INTEG_MAX_PARTES = 20;
         const INTEG_EXT = /\.(xlsx|xls|csv)$/i;
-        const INTEG_TRAVA_MS = 10 * 60 * 1000;     // "processando" há mais que isso = aba fechou no meio → volta pra fila
+        const INTEG_TRAVA_MS = 4 * 60 * 1000;      // "processando" há mais que isso = travou/aba fechou no meio → volta pra fila
+        const INTEG_LIMITE_MS = 3 * 60 * 1000;     // tempo máximo para processar 1 arquivo neste navegador
         const INTEG_ROBO_ONLINE_MS = 15 * 60 * 1000;
         // Colunas mínimas de cada relatório (sem acento, minúsculo). Faltou uma → erro, nada é gravado.
         const INTEG_TIPOS = {
@@ -32,7 +33,9 @@
         let integRobo = null;           // batimento do robô (integracao/robo)
         let integRegraFalta = false;
         let integOcupado = false;       // este navegador está processando um arquivo agora
-        const integJaTentei = new Set();
+        const integJaTentei = new Map();   // id → quando este navegador tentou (não repete em menos de 1 min)
+        // Promessa com limite de tempo: rede lenta/caída não pode travar a fila para sempre.
+        const integComTempo = (prom, ms, oQue) => Promise.race([prom, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error(`${oQue}: demorou demais (sem resposta da internet)`), { tentarDeNovo: true })), ms))]);
 
         const integCol = () => fbDb.collection('importacoes');
         const integEsc = t => String(t == null ? '' : t).replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(0) + ';');
@@ -244,16 +247,16 @@
                 if (!(meta.partes >= 1 && meta.partes <= INTEG_MAX_PARTES)) throw new Error('Quantidade de partes inválida.');
                 // Mesmo arquivo (mesmo conteúdo) já processado com sucesso → não reprocessa.
                 if (meta.sha256) {
-                    const dup = await integCol().where('sha256', '==', meta.sha256).where('status', '==', 'ok').limit(1).get();
+                    const dup = await integComTempo(integCol().where('sha256', '==', meta.sha256).where('status', '==', 'ok').limit(1).get(), 30000, 'Consulta de repetidos');
                     if (!dup.empty && dup.docs[0].id !== id) {
                         await fim({ status: 'duplicado', erro: `Mesmo conteúdo já processado em ${new Date(dup.docs[0].data().fimEm || 0).toLocaleString('pt-BR')} — ignorado.`, tipo: dup.docs[0].data().tipo || '' });
                         await integApagarPartes(id);
                         return;
                     }
                 }
-                const { bytes } = await integBaixarPartes(id, meta);
+                const { bytes } = await integComTempo(integBaixarPartes(id, meta), 60000, 'Download do arquivo da fila');
                 let agendaNuvem = {};
-                try { const s = await docAgendaSf().get({ source: 'server' }); agendaNuvem = (s.exists && s.data().linhas) || {}; } catch (e) {}
+                try { const s = await integComTempo(docAgendaSf().get({ source: 'server' }), 20000, 'Agenda'); agendaNuvem = (s.exists && s.data().linhas) || {}; } catch (e) {}
                 const conteudoIgual = async (tipo, conteudo) => {
                     const ult = integDocs.filter(d => d.tipo === tipo && d.status === 'ok' && d.conteudo).sort((a, b) => (b.fimEm || 0) - (a.fimEm || 0))[0];
                     return !!ult && ult.conteudo === conteudo;
@@ -269,6 +272,7 @@
             } catch (e) {
                 const msg = String((e && e.message) || e).slice(0, 500);
                 if (e && e.tentarDeNovo && (meta.tentativas || 0) < 30) {
+                    integJaTentei.set(id, Date.now());
                     await ref.update({ status: 'pendente', aviso: msg }).catch(() => {});
                     return; // o intervalo de 30 s tenta de novo
                 }
@@ -277,16 +281,23 @@
                 await integApagarPartes(id);
             }
         }
+        const integPrecisaRodar = d => d.status === 'pendente' || (d.status === 'processando' && Date.now() - (d.inicioEm || 0) > INTEG_TRAVA_MS);
         async function integRodarFila() {
             if (integOcupado || !isDiretor || !fbDb) return;
-            const pendentes = integDocs.filter(d => (d.status === 'pendente' || (d.status === 'processando' && Date.now() - (d.inicioEm || 0) > INTEG_TRAVA_MS)) && !integJaTentei.has(d.id))
+            const pendentes = integDocs.filter(d => integPrecisaRodar(d) && Date.now() - (integJaTentei.get(d.id) || 0) > 60000)
                 .sort((a, b) => (a.enviadoEm || 0) - (b.enviadoEm || 0));
             if (!pendentes.length) return;
             integOcupado = true;
             try {
                 for (const d of pendentes) {
-                    integJaTentei.add(d.id);
-                    await integProcessarDaFila(d.id);
+                    integJaTentei.set(d.id, Date.now());
+                    try {
+                        await integComTempo(integProcessarDaFila(d.id), INTEG_LIMITE_MS, 'Processamento');
+                    } catch (e) {
+                        // Travou: devolve à fila (este ou outro navegador tenta de novo) e segue para o próximo.
+                        console.warn('Integração: processamento travou em', d.nome, e);
+                        integCol().doc(d.id).update({ status: 'pendente', aviso: 'O processamento demorou demais e foi reiniciado.' }).catch(() => {});
+                    }
                 }
             } finally { integOcupado = false; integRenderPainel(); }
         }
@@ -309,7 +320,8 @@
                 integRoboUnsub = fbDb.collection('integracao').doc('robo').onSnapshot(s => { integRobo = s.exists ? s.data() : null; integRenderPainel(); }, () => {});
             });
             // A Prospecção pode terminar de sincronizar depois que o arquivo chegou: tenta de novo.
-            setInterval(() => { if (isDiretor && integDocs.some(d => d.status === 'pendente')) { integJaTentei.clear(); integRodarFila(); } }, 30000);
+            // A cada 30 s: retoma pendentes e itens travados em "processando" (sem depender de chegar arquivo novo).
+            setInterval(() => { if (isDiretor && integDocs.some(integPrecisaRodar)) integRodarFila(); }, 30000);
         }
 
         // Botão do painel: manda o arquivo pela MESMA fila do robô (fica no histórico).
