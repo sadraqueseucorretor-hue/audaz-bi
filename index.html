@@ -41,7 +41,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 
-        <link rel="stylesheet" href="./audaz-bi.css?v=integracao-alerta-20261219">
+        <link rel="stylesheet" href="./audaz-bi.css?v=sf-status-20261219">
 </head>
 <body class="text-slate-100 min-h-screen overflow-x-hidden">
 
@@ -75,6 +75,10 @@
                     <p class="text-xs text-slate-400 mb-4 leading-relaxed">
                         Conecte a planilha publicada do Google Sheets para acompanhar a equipe em tempo real.
                     </p>
+                    <button id="sfStatusLateral" onclick="abrirIntegracao()" class="hidden w-full mb-3 sf-lateral sf-chip-cinza text-left" title="Integração Salesforce — clique para ver detalhes">
+                        <span class="flex items-center justify-between gap-2"><span class="text-[10px] font-bold uppercase tracking-wider opacity-80">Salesforce</span><span class="sf-chip-ponto"></span></span>
+                        <span id="sfStatusLateralTxt" class="block text-[11px] font-semibold leading-snug mt-0.5">verificando…</span>
+                    </button>
                     <button onclick="toggleConnectionModal()" id="btnConfigurarPlanilha" class="diretor-locked w-full py-2 px-3 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-slate-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 border border-slate-700 transition duration-150" disabled>
                         <i class="fa-solid fa-link text-brand-500"></i>
                         Configurar Planilha
@@ -166,6 +170,10 @@
                 <div class="flex items-center gap-3 min-w-0">
                     <button onclick="toggleSidebar()" id="btnToggleSidebar" title="Ocultar / mostrar menu" class="h-8 w-8 rounded-lg border border-slate-700 bg-slate-900/80 text-slate-300 hover:text-brand-400 hover:border-brand-500/40 flex items-center justify-center transition shrink-0">
                         <i class="fa-solid fa-bars text-sm"></i>
+                    </button>
+                    <!-- Status fixo do Salesforce (Integração; só diretor) -->
+                    <button id="sfStatusChip" onclick="abrirIntegracao()" class="hidden sf-chip sf-chip-cinza" title="Integração Salesforce — clique para ver detalhes">
+                        <span class="sf-chip-ponto"></span><span id="sfStatusChipTxt">Salesforce: verificando…</span>
                     </button>
 
                     <!-- Navegação Executiva: fixa no topo, funciona mesmo com a sidebar oculta -->
@@ -2014,7 +2022,7 @@
     <script src="./audaz-bi-analytics.js?v=gerente-cofre-20261218"></script>
     <script src="./audaz-bi-visao.js?v=gerente-cofre-20261218"></script>
     <script src="./audaz-bi-gerente.js?v=gerente-cofre-20261218"></script>
-    <script src="./audaz-bi-integracao.js?v=integracao-sf-20261219d"></script>
+    <script src="./audaz-bi-integracao.js?v=integracao-sf-20261219e"></script>
     <script src="./audaz-bi-calendar.js?v=filtros-compactos-20261218"></script>
     <script src="./audaz-bi-notas.js?v=notas-20261031b"></script>
     <script src="./audaz-bi-calc.js?v=calc-20261031"></script>
