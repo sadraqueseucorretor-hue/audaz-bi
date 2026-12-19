@@ -483,3 +483,8 @@ body {
 .sf-chip-cinza{color:#94a3b8;background:rgba(148,163,184,.08);border-color:rgba(148,163,184,.25)}
 @keyframes sfPulso{0%,100%{opacity:1}50%{opacity:.3}}
 @media print{.sf-chip,.sf-lateral{display:none!important}}
+
+/* Faixa "Hoje" do funil: clientes aguardando atendimento (19/12/2026) */
+.aguardando-chip{color:#fde68a;background:rgba(245,158,11,.16);border:1px solid rgba(245,158,11,.55);animation:aguardPulso 1.6s ease-in-out infinite}
+.aguardando-chip:hover{filter:brightness(1.2)}
+@keyframes aguardPulso{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,.45)}50%{box-shadow:0 0 0 5px rgba(245,158,11,0)}}
