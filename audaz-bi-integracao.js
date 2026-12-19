@@ -283,6 +283,7 @@
                 if (integUnsub) { integUnsub(); integUnsub = null; }
                 if (integRoboUnsub) { integRoboUnsub(); integRoboUnsub = null; }
                 integDocs = []; integRobo = null;
+                integAtualizarAlerta();
                 if (!user) return;
                 integUnsub = integCol().orderBy('enviadoEm', 'desc').limit(60).onSnapshot(snap => {
                     integRegraFalta = false;
@@ -349,7 +350,33 @@
             document.body.appendChild(m);
             integRenderPainel();
         }
+        // Aviso no BI inteiro (fora do painel): robô pedindo login, com erro, sem sinal ou arquivo com erro.
+        function integAlertaAtual() {
+            if (!isDiretor || (typeof linkGerente !== 'undefined' && linkGerente)) return null;
+            const r = integRobo || {};
+            if (r.exportadorStatus === 'login') return { cor: 'amber', txt: 'Robô do Salesforce parado: o Salesforce pediu login. Entre na janela do robô no Mac (ícone do Chrome no Dock).' };
+            if (r.exportadorStatus === 'bi-login') return { cor: 'amber', txt: 'Robô parado: a aba do BI no robô está sem login de diretor. Entre nela na janela do robô no Mac.' };
+            if (r.exportadorEm && Date.now() - r.exportadorEm > 20 * 60 * 1000) return { cor: 'amber', txt: `Robô do Salesforce sem sinal desde ${integData(r.exportadorEm)} — o Mac está desligado/dormindo ou a janela do robô foi fechada. Os dados do Salesforce não estão atualizando.` };
+            if (r.exportadorStatus === 'erro') return { cor: 'rose', txt: 'Robô do Salesforce com erro: ' + (r.exportadorDetalhe || 'veja o painel') };
+            const e = integDocs.find(d => d.status === 'erro' && Date.now() - (d.enviadoEm || 0) < 3 * 3600 * 1000);
+            const okDepois = e && integDocs.some(d => d.status === 'ok' && (d.enviadoEm || 0) > e.enviadoEm);
+            if (e && !okDepois) return { cor: 'rose', txt: `Importação com erro (${e.nome}): ${e.erro || ''}` };
+            return null;
+        }
+        function integAtualizarAlerta() {
+            const a = integAlertaAtual();
+            let el = document.getElementById('integAlerta');
+            const fechado = (() => { try { return sessionStorage.getItem('integAlertaFechado'); } catch (e) { return null; } })();
+            if (!a || fechado === a.txt) { if (el) el.remove(); const b = document.getElementById('btnIntegracao'); if (b) b.classList.remove('integ-btn-alerta'); return; }
+            const b = document.getElementById('btnIntegracao'); if (b) b.classList.add('integ-btn-alerta');
+            if (!el) { el = document.createElement('div'); el.id = 'integAlerta'; document.body.appendChild(el); }
+            el.className = `integ-alerta integ-alerta-${a.cor}`;
+            el.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i><span onclick="abrirIntegracao()">${integEsc(a.txt)}</span><button title="Esconder até mudar" onclick="try{sessionStorage.setItem('integAlertaFechado', ${integEsc(JSON.stringify(a.txt))})}catch(e){}; integAtualizarAlerta()"><i class="fa-solid fa-xmark"></i></button>`;
+        }
+        setInterval(() => { try { integAtualizarAlerta(); } catch (e) {} }, 60000);
+
         function integRenderPainel() {
+            try { integAtualizarAlerta(); } catch (e) {}
             const el = document.getElementById('integCorpo');
             if (!el) return;
             if (!isDiretor) { el.innerHTML = '<p class="text-sm text-slate-400">Entre como diretor para ver a integração.</p>'; return; }
