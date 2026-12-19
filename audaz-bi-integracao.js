@@ -412,6 +412,7 @@
             const r = integRobo || {};
             if (!r.exportadorEm) return '';
             const st = r.exportadorStatus;
+            if (st === 'bi-login') return `<div class="mb-4 rounded-xl border p-3 text-[12px] border-amber-500/40 bg-amber-500/10 text-amber-100"><b><i class="fa-solid fa-key mr-1"></i>A aba do BI na janela do robô está sem login</b> · ${integData(r.exportadorEm)}<div class="text-[11px]">Na janela do Chrome do robô, abra a aba do AUDAZ BI e entre como diretor. Até lá, a fila só é processada com o seu BI aberto.</div></div>`;
             const cor = st === 'ok' ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-200' : st === 'login' ? 'border-amber-500/40 bg-amber-500/10 text-amber-100' : 'border-rose-500/30 bg-rose-500/5 text-rose-200';
             const tit = st === 'ok' ? '<i class="fa-solid fa-circle-check mr-1"></i>Exportação automática funcionando' : st === 'login' ? '<i class="fa-solid fa-key mr-1"></i>O Salesforce pediu login de novo' : '<i class="fa-solid fa-triangle-exclamation mr-1"></i>Exportação automática com erro';
             const ajuda = st === 'login' ? '<div class="mt-1 text-[11px]">No Mac, rode no Terminal: <code class="select-all">~/.audaz-robo/venv/bin/python ~/.audaz-robo/exportar_salesforce.py --login</code> e entre no Salesforce na janela que abrir.</div>' : '';
