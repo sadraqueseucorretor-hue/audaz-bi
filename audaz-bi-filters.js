@@ -1113,7 +1113,8 @@
             if (!el) return;
             const hojeReal = isMockDataActive ? new Date(2026, 5, 9) : new Date();
 
-            funnelHojeRowsCache = { prospeccao: [], agendamentos: [], compareceu: [], analises: [], aprovacoes: [], vendas: [] };
+            funnelHojeRowsCache = { prospeccao: [], agendamentos: [], previsao: [], compareceu: [], analises: [], aprovacoes: [], vendas: [], aguardando: [] };
+            const hojeIsoStrip = isoLocal(hojeReal);
             filteredDataset.forEach(row => {
                 if (checkPeriodMatch(row['Data Cadastro'], 'hoje', hojeReal)) funnelHojeRowsCache.analises.push(row);
                 if (isAprovado(row['Situação - Analise']) && checkPeriodMatch(dataAprovacaoEfetiva(row), 'hoje', hojeReal)) funnelHojeRowsCache.aprovacoes.push(row);
@@ -1122,14 +1123,21 @@
             filteredAgendaDataset.forEach(row => {
                 if (checkPeriodMatch(agendaDateForMetric(row, 'agendamentos'), 'hoje', hojeReal)) funnelHojeRowsCache.agendamentos.push(row);
                 if (isCompareceu(row) && checkPeriodMatch(agendaDateForMetric(row, 'compareceu'), 'hoje', hojeReal)) funnelHojeRowsCache.compareceu.push(row);
+                // Previsão de atendimento: visitas MARCADAS para hoje (dia da visita), qualquer status.
+                if (String(row.Data || '').slice(0, 10) === hojeIsoStrip) funnelHojeRowsCache.previsao.push(row);
             });
+            // Clientes aguardando atendimento (fase "01 - AGUARDANDO ATENDIMENTO"), de qualquer mês.
+            funnelHojeRowsCache.aguardando = filteredProspeccaoDatasetBase.filter(ehLeadAguardando)
+                .sort((a, b) => ((parseDate(a['Cadastro']) || 0) - (parseDate(b['Cadastro']) || 0)));
+            avisarNovosAguardando();
             filteredProspeccaoDataset.forEach(row => {
                 if (checkPeriodMatch(row['Cadastro'], 'hoje', hojeReal)) funnelHojeRowsCache.prospeccao.push(row);
             });
 
             const chips = [
                 { key: 'prospeccao', label: 'Prospecção', valor: funnelHojeRowsCache.prospeccao.length, icon: 'fa-bullhorn', color: 'pink' },
-                { key: 'agendamentos', label: 'Agendamentos', valor: funnelHojeRowsCache.agendamentos.length, icon: 'fa-calendar-check', color: 'violet' },
+                { key: 'agendamentos', label: 'Agendamentos feitos', valor: funnelHojeRowsCache.agendamentos.length, icon: 'fa-calendar-check', color: 'violet' },
+                { key: 'previsao', label: 'Previsão de atendimento', valor: funnelHojeRowsCache.previsao.length, icon: 'fa-calendar-day', color: 'indigo' },
                 { key: 'compareceu', label: 'Compareceu', valor: funnelHojeRowsCache.compareceu.length, icon: 'fa-door-open', color: 'cyan' },
                 { key: 'analises', label: 'Análises', valor: funnelHojeRowsCache.analises.length, icon: 'fa-file-invoice-dollar', color: 'sky' },
                 { key: 'aprovacoes', label: 'Aprovações', valor: funnelHojeRowsCache.aprovacoes.length, icon: 'fa-circle-check', color: 'amber' },
@@ -1143,7 +1151,30 @@
                         <i class="fa-solid ${c.icon} text-${c.color}-400" style="font-size:9px"></i>${c.valor} <span class="font-semibold text-${c.color}-400/80">${c.label}</span>
                     </span>
                 `).join('')}
+                ${funnelHojeRowsCache.aguardando.length ? `
+                    <span onclick="openFunnelHojeDetail('aguardando')" title="Clientes na fase 01 - Aguardando atendimento — clique para ver quem são e de qual corretor" class="aguardando-chip inline-flex items-center gap-1.5 text-[11px] font-black pl-2 pr-2.5 py-1 rounded-full cursor-pointer">
+                        <i class="fa-solid fa-bell" style="font-size:10px"></i>${funnelHojeRowsCache.aguardando.length} <span class="font-bold">aguardando atendimento</span>
+                    </span>` : ''}
             `;
+        }
+
+        // Lead parado na fase "AGUARDANDO ATENDIMENTO" (relatório de Prospecção do Salesforce).
+        function ehLeadAguardando(row) {
+            return /aguardando\s+atendimento/i.test(stripDiacritics(String(row['Situação'] || row['Situacao'] || '')));
+        }
+        // Avisa (mensagem no canto) quando ENTRA um cliente novo aguardando atendimento — a base se
+        // atualiza sozinha pelo robô, então o aviso aparece sem precisar recarregar. Olha a base toda
+        // (não os filtros da tela), pra mudar filtro não disparar aviso falso.
+        let aguardandoVistos = null;
+        function avisarNovosAguardando() {
+            const atuais = (prospeccaoDataset || []).filter(ehLeadAguardando);
+            const ids = new Set(atuais.map(r => r.ID).filter(Boolean));
+            if (aguardandoVistos === null || !ids.size) { aguardandoVistos = ids; return; }
+            const novos = atuais.filter(r => r.ID && !aguardandoVistos.has(r.ID));
+            aguardandoVistos = ids;
+            if (!novos.length) return;
+            const nomes = novos.slice(0, 3).map(r => `${String(r.Cliente || 'Cliente').split(' ').slice(0, 2).join(' ')} (${r.Corretor || 'sem corretor'})`).join(', ');
+            showToast(`🔔 ${novos.length === 1 ? 'Novo cliente aguardando atendimento' : novos.length + ' novos clientes aguardando atendimento'}: ${nomes}${novos.length > 3 ? '…' : ''}`);
         }
 
         // Clique num chip da tira "Produtividade de Hoje": abre os clientes por trás daquele
@@ -1151,14 +1182,14 @@
         // (mesmo padrão do openQuickRankingDetail, pra nunca divergir do número mostrado).
         function openFunnelHojeDetail(etapaKey) {
             const rows = funnelHojeRowsCache[etapaKey] || [];
-            const labels = { prospeccao: 'Prospecção', agendamentos: 'Agendamentos', compareceu: 'Compareceram', analises: 'Análises', aprovacoes: 'Aprovações', vendas: 'Vendas' };
+            const labels = { prospeccao: 'Prospecção', agendamentos: 'Agendamentos feitos hoje', previsao: 'Previsão de atendimento (visitas marcadas para hoje)', compareceu: 'Compareceram', analises: 'Análises', aprovacoes: 'Aprovações', vendas: 'Vendas', aguardando: 'Clientes aguardando atendimento' };
             const hojeReal = isMockDataActive ? new Date(2026, 5, 9) : new Date();
             showDetailModal({
                 label1: 'Etapa do Funil', label2: 'Data',
                 nome: `Hoje — ${labels[etapaKey] || etapaKey}`,
                 dataStr: hojeReal.toLocaleDateString('pt-BR'),
                 rows, showCorretor: true,
-                atualizar: etapaKey === 'prospeccao' ? 'prospeccao' : ((etapaKey === 'agendamentos' || etapaKey === 'compareceu') ? 'agenda' : ''),
+                atualizar: (etapaKey === 'prospeccao' || etapaKey === 'aguardando') ? 'prospeccao' : ((etapaKey === 'agendamentos' || etapaKey === 'compareceu' || etapaKey === 'previsao') ? 'agenda' : ''),
                 totalLabel: `${rows.length} ${rows.length === 1 ? 'cliente' : 'clientes'}`
             });
         }
