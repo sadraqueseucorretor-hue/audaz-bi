@@ -366,6 +366,18 @@
             document.body.appendChild(m);
             integRenderPainel();
         }
+        // Chegou dado novo do Salesforce pela nuvem (o BI já redesenhou sozinho): avisa discretamente.
+        const integCarregadoEm = Date.now();
+        let integAvisoTimer = null;
+        function integAvisarDadosNovos(fonte) {
+            if (Date.now() - integCarregadoEm < 30000) return; // carga inicial ao abrir o BI não é "novidade"
+            clearTimeout(integAvisoTimer);
+            integAvisoTimer = setTimeout(() => {
+                const h = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+                showToast(`Salesforce atualizado às ${h} — ${fonte}.`);
+            }, 1500);
+        }
+
         // Aviso no BI inteiro (fora do painel): robô pedindo login, com erro, sem sinal ou arquivo com erro.
         function integAlertaAtual() {
             if (!isDiretor || (typeof linkGerente !== 'undefined' && linkGerente)) return null;
