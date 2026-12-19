@@ -403,7 +403,36 @@
             if (e && !okDepois) return { cor: 'rose', txt: `Importação com erro (${e.nome}): ${e.erro || ''}` };
             return null;
         }
+        // Status FIXO do Salesforce (topo do BI + barra lateral): verde conectado, amarelo login/sem sinal, vermelho erro.
+        function integStatusSalesforce() {
+            const r = integRobo || {};
+            const conferido = integDocs.find(d => (d.status === 'ok' || d.status === 'igual') && d.fimEm);
+            const hora = ms => ms ? new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+            const dataHora = ms => { if (!ms) return ''; const d = new Date(ms), hoje = new Date(); return d.toDateString() === hoje.toDateString() ? hora(ms) : integData(ms); };
+            if (!integRobo && !integDocs.length) return integRegraFalta ? { cor: 'vermelho', curto: 'Salesforce: sem acesso à fila', longo: 'Falta a regra da integração no Firebase.' } : { cor: 'cinza', curto: 'Salesforce: verificando…', longo: 'Carregando o status da integração.' };
+            if (r.exportadorStatus === 'login') return { cor: 'amarelo', curto: 'Salesforce: precisa de login', longo: 'O Salesforce pediu login/verificação. Entre na janela do robô que abriu no Mac.' };
+            if (r.exportadorStatus === 'bi-login') return { cor: 'amarelo', curto: 'Salesforce: robô sem login no BI', longo: 'A aba do BI no robô está sem login de diretor. Entre na janela que abriu no Mac.' };
+            if (!r.exportadorEm || Date.now() - r.exportadorEm > 20 * 60 * 1000) return { cor: 'amarelo', curto: `Salesforce: sem sinal${r.exportadorEm ? ' desde ' + dataHora(r.exportadorEm) : ''}`, longo: 'O robô não exporta há mais de 20 min: Mac desligado/dormindo ou sem internet. Ao ligar, atualiza sozinho.' };
+            if (r.exportadorStatus === 'erro') return { cor: 'vermelho', curto: 'Salesforce: erro na exportação', longo: r.exportadorDetalhe || 'Veja o painel da integração.' };
+            const erro = integDocs.find(d => d.status === 'erro');
+            if (erro && (!conferido || (erro.enviadoEm || 0) > (conferido.enviadoEm || 0))) return { cor: 'vermelho', curto: 'Salesforce: erro na importação', longo: `${erro.nome}: ${erro.erro || ''}` };
+            const preso = integDocs.find(d => d.status === 'processando' && Date.now() - (d.inicioEm || 0) > 5 * 60 * 1000);
+            if (preso) return { cor: 'amarelo', curto: 'Salesforce: processamento atrasado', longo: `${preso.nome} está em processamento há mais de 5 min (é retomado sozinho).` };
+            const ult = Math.max((conferido && conferido.fimEm) || 0, 0);
+            return { cor: 'verde', curto: `Salesforce conectado${ult ? ' · ' + dataHora(ult) : ''}`, longo: `Exportação automática a cada 5 min. Última conferência: ${ult ? dataHora(ult) : '—'}.` };
+        }
+        function integAtualizarStatusFixo() {
+            const chip = document.getElementById('sfStatusChip'), lat = document.getElementById('sfStatusLateral');
+            const mostrar = isDiretor && !(typeof linkGerente !== 'undefined' && linkGerente);
+            [chip, lat].forEach(el => { if (el) el.classList.toggle('hidden', !mostrar); });
+            if (!mostrar) return;
+            const st = integStatusSalesforce();
+            [chip, lat].forEach(el => { if (!el) return; el.classList.remove('sf-chip-verde', 'sf-chip-amarelo', 'sf-chip-vermelho', 'sf-chip-cinza'); el.classList.add('sf-chip-' + st.cor); el.title = st.longo + ' — clique para detalhes'; });
+            const t1 = document.getElementById('sfStatusChipTxt'); if (t1) t1.textContent = st.curto;
+            const t2 = document.getElementById('sfStatusLateralTxt'); if (t2) t2.textContent = st.curto.replace(/^Salesforce:?\s*/, '') + (st.cor !== 'verde' ? ' — ' + st.longo : '');
+        }
         function integAtualizarAlerta() {
+            try { integAtualizarStatusFixo(); } catch (e) {}
             const a = integAlertaAtual();
             let el = document.getElementById('integAlerta');
             const fechado = (() => { try { return sessionStorage.getItem('integAlertaFechado'); } catch (e) { return null; } })();
