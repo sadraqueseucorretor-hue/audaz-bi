@@ -152,6 +152,12 @@
             const faltam = integColunasFaltando(tipo, lido.matriz, lido.linhas);
             if (faltam.length) throw new Error(`${INTEG_TIPOS[tipo].nome}: faltam as colunas ${faltam.map(c => `"${c}"`).join(', ')}. Confira se o relatório exportado é o de sempre.`);
             const res = { tipo, lidas: 0, novos: 0, atualizados: 0, semMudanca: 0, ignorados: 0, avisos: [] };
+            // Assinatura do CONTEÚDO (não dos bytes: o Excel exportado muda a cada exportação mesmo sem dado novo).
+            const linhasDados = lido.matriz.filter(l => (l || []).some(c => String(c).trim()))
+                .map(l => l.map(c => c instanceof Date ? c.toISOString().slice(0, 10) : String(c).trim()));
+            const iCabSig = linhasDados.findIndex(l => l.some(c => INTEG_TIPOS[tipo].colunas.includes(integChaveCol(c))));
+            res.conteudo = await integSha256(new TextEncoder().encode(tipo + '|' + isoDeData(new Date()) + '|' + JSON.stringify(linhasDados.slice(Math.max(0, iCabSig)))));
+            if (opts.conteudoIgual && (await opts.conteudoIgual(tipo, res.conteudo))) { res.semMudancaTotal = true; return res; }
 
             if (tipo === 'agendamentos') {
                 const iCab = lido.matriz.findIndex(l => (l || []).some(c => String(c).trim() === 'Código do agendamento'));
@@ -248,8 +254,17 @@
                 const { bytes } = await integBaixarPartes(id, meta);
                 let agendaNuvem = {};
                 try { const s = await docAgendaSf().get({ source: 'server' }); agendaNuvem = (s.exists && s.data().linhas) || {}; } catch (e) {}
-                const res = await integProcessarArquivo(meta.nome, bytes, { agendaNuvem });
-                await fim({ status: 'ok', tipo: res.tipo, contagens: { lidas: res.lidas, novos: res.novos, atualizados: res.atualizados, semMudanca: res.semMudanca, ignorados: res.ignorados }, avisos: res.avisos.slice(0, 10), erro: firebase.firestore.FieldValue.delete() });
+                const conteudoIgual = async (tipo, conteudo) => {
+                    const ult = integDocs.filter(d => d.tipo === tipo && d.status === 'ok' && d.conteudo).sort((a, b) => (b.fimEm || 0) - (a.fimEm || 0))[0];
+                    return !!ult && ult.conteudo === conteudo;
+                };
+                const res = await integProcessarArquivo(meta.nome, bytes, { agendaNuvem, conteudoIgual });
+                if (res.semMudancaTotal) {
+                    await fim({ status: 'igual', tipo: res.tipo, conteudo: res.conteudo, erro: firebase.firestore.FieldValue.delete(), aviso: firebase.firestore.FieldValue.delete() });
+                    await integApagarPartes(id);
+                    return;
+                }
+                await fim({ status: 'ok', tipo: res.tipo, conteudo: res.conteudo, contagens: { lidas: res.lidas, novos: res.novos, atualizados: res.atualizados, semMudanca: res.semMudanca, ignorados: res.ignorados }, avisos: res.avisos.slice(0, 10), erro: firebase.firestore.FieldValue.delete() });
                 await integApagarPartes(id);
             } catch (e) {
                 const msg = String((e && e.message) || e).slice(0, 500);
@@ -328,6 +343,7 @@
             processando: ['Processando', 'text-violet-300 border-violet-500/30 bg-violet-500/10'],
             ok: ['Processado', 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10'],
             duplicado: ['Repetido', 'text-slate-300 border-slate-500/30 bg-slate-500/10'],
+            igual: ['Sem mudança', 'text-slate-400 border-slate-600/40 bg-slate-500/5'],
             erro: ['Erro', 'text-rose-300 border-rose-500/30 bg-rose-500/10']
         };
         const integData = ms => ms ? new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
@@ -382,6 +398,7 @@
             if (!isDiretor) { el.innerHTML = '<p class="text-sm text-slate-400">Entre como diretor para ver a integração.</p>'; return; }
             const docs = integDocs;
             const okDocs = docs.filter(d => d.status === 'ok');
+            const conferidos = docs.filter(d => d.status === 'ok' || d.status === 'igual');
             const ult = docs[0], ultOk = okDocs[0];
             const fila = docs.filter(d => d.status === 'pendente' || d.status === 'processando').length;
             const erros = docs.filter(d => d.status === 'erro').slice(0, 5);
@@ -408,7 +425,7 @@
             el.innerHTML = regra + `
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5 mb-4">
                     ${cartao('Robô', roboMs ? (roboOn ? '<i class="fa-solid fa-circle text-[8px] mr-1"></i>Ativo' : '<i class="fa-solid fa-circle text-[8px] mr-1"></i>Sem sinal') : 'Não configurado', roboMs ? `último sinal ${integData(roboMs)}${integRobo.maquina ? ' · ' + integEsc(integRobo.maquina) : ''}` : 'importação manual segue funcionando', roboMs ? (roboOn ? 'text-emerald-300' : 'text-amber-300') : 'text-slate-400')}
-                    ${cartao('Última sincronização', ultOk ? integData(ultOk.fimEm) : '—', ultOk ? integEsc(integTipoNome(ultOk.tipo)) : 'nenhum arquivo processado ainda')}
+                    ${cartao('Última conferência', conferidos[0] ? integData(conferidos[0].fimEm) : '—', conferidos[0] ? `${integEsc(integTipoNome(conferidos[0].tipo))}${ultOk ? ' · última mudança ' + integData(ultOk.fimEm) : ''}` : 'nenhum arquivo processado ainda')}
                     ${cartao('Último arquivo', ult ? integEsc((INTEG_ST[ult.status] || [ult.status])[0]) : '—', ult ? integEsc(ult.nome) : '', ult && ult.status === 'erro' ? 'text-rose-300' : 'text-white')}
                     ${cartao('Fila', fila ? `${fila} arquivo(s)` : 'Vazia', integOcupado ? 'processando neste navegador…' : 'este navegador processa a fila enquanto estiver aberto', fila ? 'text-sky-300' : 'text-white')}
                 </div>
