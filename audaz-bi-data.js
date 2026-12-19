@@ -2186,6 +2186,7 @@
                 saveProspeccaoLocal();
                 renderProspeccaoMesesList();
                 if (appBooted && typeof applyFilters === 'function') applyFilters();
+                if (appBooted && typeof integAvisarDadosNovos === 'function') integAvisarDadosNovos('leads e status');
             }
         }
 
@@ -4842,6 +4843,7 @@
                 rebuildAgendaDataset();
                 renderAgendaSfInfo();
                 if (typeof applyFilters === 'function' && appBooted) applyFilters();
+                if (appBooted && typeof integAvisarDadosNovos === 'function') integAvisarDadosNovos('agendamentos');
             }, err => { agendaSfUnsub = null; console.warn('Agenda Salesforce (nuvem) leitura:', err); });
         }
 
