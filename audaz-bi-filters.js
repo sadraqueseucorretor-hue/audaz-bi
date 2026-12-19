@@ -1126,7 +1126,7 @@
                 // Previsão de atendimento: visitas MARCADAS para hoje (dia da visita), qualquer status.
                 if (String(row.Data || '').slice(0, 10) === hojeIsoStrip) funnelHojeRowsCache.previsao.push(row);
             });
-            // Clientes aguardando atendimento (fase "01 - AGUARDANDO ATENDIMENTO"), de qualquer mês.
+            // Clientes aguardando atendimento (fase "01 - AGUARDANDO ATENDIMENTO"), de 19/12/2026 em diante.
             funnelHojeRowsCache.aguardando = filteredProspeccaoDatasetBase.filter(ehLeadAguardando)
                 .sort((a, b) => ((parseDate(a['Cadastro']) || 0) - (parseDate(b['Cadastro']) || 0)));
             avisarNovosAguardando();
@@ -1159,8 +1159,12 @@
         }
 
         // Lead parado na fase "AGUARDANDO ATENDIMENTO" (relatório de Prospecção do Salesforce).
+        // Só conta leads que entraram de 19/12/2026 em diante (pedido do diretor: ignorar os antigos).
+        const AGUARDANDO_DESDE = new Date(2026, 11, 19);
         function ehLeadAguardando(row) {
-            return /aguardando\s+atendimento/i.test(stripDiacritics(String(row['Situação'] || row['Situacao'] || '')));
+            if (!/aguardando\s+atendimento/i.test(stripDiacritics(String(row['Situação'] || row['Situacao'] || '')))) return false;
+            const cad = parseDate(row['Cadastro']);
+            return !!cad && cad >= AGUARDANDO_DESDE;
         }
         // Avisa (mensagem no canto) quando ENTRA um cliente novo aguardando atendimento — a base se
         // atualiza sozinha pelo robô, então o aviso aparece sem precisar recarregar. Olha a base toda
