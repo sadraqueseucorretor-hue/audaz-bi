@@ -4770,6 +4770,13 @@
                 const bruto = String(pega(l, 'corretor: nome completo') || '').trim();
                 const map = mapearCorretorCrm(bruto);
                 if (bruto && !map.reconhecido) naoReconhecidos.add(map.nome);
+                // Dia em que o agendamento foi FEITO (19/12/2026): coluna "Data de criação" do relatório,
+                // se existir; senão, o dia em que o AG- apareceu pela 1ª vez na importação (o robô
+                // importa a cada 5 min). Sem nenhum dos dois, fica como antes (data da visita).
+                const anterior = agendaSalesforce[id.toUpperCase()];
+                const criado = dataLeadCrm(pega(l, 'data de criacao')) || dataLeadCrm(pega(l, 'criado em')) || dataLeadCrm(pega(l, 'data de criacao do agendamento'));
+                let agendadoEm = criado ? isoDeData(criado) : ((anterior && anterior['Agendado em']) || '');
+                if (!agendadoEm && !anterior && Object.keys(agendaSalesforce).length && isoDeData(d) >= isoDeData(hoje)) agendadoEm = isoDeData(new Date());
                 const realizada = /^(true|verdadeiro|sim|1)$/i.test(String(pega(l, 'visita realizada')).trim());
                 const dv = realizada ? (dataLeadCrm(pega(l, 'data da visita')) || d) : null;
                 if (realizada) visitas++;
@@ -4777,7 +4784,8 @@
                     'ID': id.toUpperCase(),
                     'Corretor': map.nome,
                     'Cliente': String(pega(l, 'conta: nome da conta') || '').trim(),
-                    'Data de Cadastro': brDeData(d),
+                    'Data de Cadastro': agendadoEm ? agendadoEm.split('-').reverse().join('/') : brDeData(d),
+                    'Agendado em': agendadoEm,
                     'Data': isoDeData(d),
                     'Horário': '',
                     'Empreendimento': String(pega(l, 'nome do empreendimento') || '').trim(),
