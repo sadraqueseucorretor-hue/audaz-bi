@@ -3248,6 +3248,7 @@
         function switchView(viewName) {
             if (typeof linkGerente !== 'undefined' && linkGerente && (viewName === 'visao' || viewName === 'plantoes')) viewName = 'organograma'; // link do gerente: telas regionais ficam de fora
             if (viewName === 'visao' && !isDiretor) viewName = 'organograma';
+            if (viewName === 'presenca' && (!isDiretor || (typeof linkGerente !== 'undefined' && linkGerente))) viewName = 'organograma';
             if (viewName !== 'organograma') visaoInicialAutomatica = false;
             activeView = viewName;
             // O Mapa de Calor só existe nas views "dashboard" e "calendar" (é inline no painel) —
@@ -3272,6 +3273,8 @@
             if (linkOrganograma) linkOrganograma.className = viewName === 'organograma' ? onCls : offCls;
             if (linkPlantoes) linkPlantoes.className = viewName === 'plantoes' ? onCls : offCls;
             if (linkTela) linkTela.className = viewName === 'tela' ? onCls : offCls;
+            const linkPresenca = document.getElementById('navLinkPresenca');
+            if (linkPresenca) linkPresenca.className = viewName === 'presenca' ? onCls : offCls;
 
             // "Rankings", "Corretor" e "Plantões" são telas dedicadas (escondem todo o resto do
             // Painel — Hero, KPIs, Funil, Calendário — que hoje é inline aqui dentro — e mostram só a
@@ -3284,8 +3287,9 @@
             const visaoSection = document.getElementById('visaoSection');
             const plantoesSection = document.getElementById('plantoesSection');
             const telaSection = document.getElementById('telaSection');
+            const presencaSection = document.getElementById('presencaSection');
             const calSection = document.getElementById('calendarView');
-            const secoesDedicadas = ['visao', 'rankings', 'corretor', 'organograma', 'plantoes', 'tela', 'calendar'];
+            const secoesDedicadas = ['visao', 'rankings', 'corretor', 'organograma', 'plantoes', 'tela', 'calendar', 'presenca'];
             if (dashboardViewEl) {
                 Array.from(dashboardViewEl.children).forEach(child => {
                     if (child === quickSection) { child.classList.toggle('hidden', viewName !== 'rankings'); return; }
@@ -3294,18 +3298,20 @@
                     if (child === visaoSection) { child.classList.toggle('hidden', viewName !== 'visao'); return; }
                     if (child === plantoesSection) { child.classList.toggle('hidden', viewName !== 'plantoes'); return; }
                     if (child === telaSection) { child.classList.toggle('hidden', viewName !== 'tela'); return; }
+                    if (child === presencaSection) { child.classList.toggle('hidden', viewName !== 'presenca'); return; }
                     if (child === calSection) { child.classList.toggle('hidden', viewName !== 'calendar'); return; }
                     child.classList.toggle('hidden', secoesDedicadas.includes(viewName));
                 });
             }
             // Filtros somem nas telas de exibição (Rankings e Tela/TV) — são telas pra olhar, não pra operar.
             const filtersBar = document.getElementById('filtersBar');
-            if (filtersBar) filtersBar.classList.toggle('hidden', viewName === 'rankings' || viewName === 'tela' || viewName === 'organograma' || viewName === 'visao');
+            if (filtersBar) filtersBar.classList.toggle('hidden', viewName === 'rankings' || viewName === 'tela' || viewName === 'organograma' || viewName === 'visao' || viewName === 'presenca');
             if (viewName === 'corretor') renderCorretorCards();
             if (viewName === 'organograma') renderOrganograma();
             if (viewName === 'visao') renderVisaoGeral();
             if (viewName === 'plantoes') renderPlantoes();
             if (viewName === 'tela') renderTela();
+            if (viewName === 'presenca' && typeof renderPresenca === 'function') renderPresenca();
             // Entrando nos Rankings: redesenha se algo mudou enquanto a aba estava fechada
             // (drawQuickRankings marca `quickRankingsPendente` em vez de renderizar à toa).
             if (viewName === 'rankings' && quickRankingsPendente) drawQuickRankings();
@@ -3321,7 +3327,7 @@
                 }
             }
 
-            const targetId = viewName === 'calendar' ? 'calendarView' : (viewName === 'rankings' ? 'quickRankingsSection' : (viewName === 'corretor' ? 'corretorSection' : (viewName === 'plantoes' ? 'plantoesSection' : (viewName === 'tela' ? 'telaSection' : 'dashboardView'))));
+            const targetId = viewName === 'calendar' ? 'calendarView' : (viewName === 'rankings' ? 'quickRankingsSection' : (viewName === 'corretor' ? 'corretorSection' : (viewName === 'plantoes' ? 'plantoesSection' : (viewName === 'tela' ? 'telaSection' : (viewName === 'presenca' ? 'presencaSection' : 'dashboardView')))));
             const target = document.getElementById(targetId);
             // Tela (TV) rola instantâneo dentro de ajustarEscalaTela() — o smooth aqui brigaria com ela.
             if (target && viewName !== 'tela') target.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -3940,10 +3946,14 @@
                         updateAuthUI(user);
                         const navVisao = document.getElementById('navLinkVisao');
                         if (navVisao) navVisao.style.display = user ? '' : 'none';
+                        const navPresenca = document.getElementById('navLinkPresenca');
+                        if (navPresenca) navPresenca.style.display = user && !(typeof linkGerente !== 'undefined' && linkGerente) ? '' : 'none';
+                        if (typeof iniciarPresencaNuvem === 'function') iniciarPresencaNuvem(user);
                         if (appBooted) {
                             if (typeof linkGerente !== 'undefined' && linkGerente) { if (activeView === 'organograma') renderOrganograma(); }
                             else if (user && activeView === 'organograma' && visaoInicialAutomatica) switchView('visao');
-                            else if (!user && activeView === 'visao') switchView('organograma');
+                            else if (!user && (activeView === 'visao' || activeView === 'presenca')) switchView('organograma');
+                            else if (activeView === 'presenca') renderPresenca();
                             else if (activeView === 'organograma') renderOrganograma();
                         }
                         iniciarContatosNuvem(user);
