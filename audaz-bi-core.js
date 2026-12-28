@@ -398,6 +398,9 @@
                         ${linha('fa-phone', 'Telefone', d.tel ? orgEsc(d.tel) : '<span class="text-slate-600">Não informado</span>', d.tel ? btn('fa-brands fa-whatsapp', 'Abrir WhatsApp', `onclick="window.open('${wa}','_blank','noopener')"`) + btn('fa-solid fa-phone', 'Ligar', `onclick="location.href='tel:+${dig.length <= 11 ? '55' + dig : dig}'"`) + copiar(d.tel) : '')}
                         ${linha('fa-envelope', 'E-mail', d.email ? orgEsc(d.email) : '<span class="text-slate-600">Não informado</span>', d.email ? btn('fa-solid fa-paper-plane', 'Enviar e-mail', `onclick="location.href='mailto:${orgEsc(d.email)}'"`) + copiar(d.email) : '')}
                         ${linha('fa-cake-candles', 'Nascimento', nascHtml)}
+                        ${(() => { const pr = typeof presencaResumoNoMes === 'function' && !(typeof linkGerente !== 'undefined' && linkGerente) ? presencaResumoNoMes(node.name) : null; if (!pr) return '';
+                            const txt = pr.marcados ? `<b class="${prCorPct(pr.pct)}">${pr.pct === null ? '—' : pr.pct + '%'}</b> <span class="text-slate-500">· ${pr.P} presente · ${pr.A} atraso · ${pr.F} falta · ${pr.J} justif. · ${pr.L} folga</span>` : '<span class="text-slate-600">Sem marcação neste mês</span>';
+                            return linha('fa-id-badge', `Presença · ${orgEsc(pr.mes.nome)}/${pr.mes.ano}`, txt, btn('fa-solid fa-arrow-up-right-from-square', 'Abrir a aba Presença', `onclick="fecharFichaCorretor(); switchView('presenca')"`)); })()}
                         ${linha('fa-note-sticky', 'Informações adicionais', d.obs ? orgEsc(d.obs).replace(/\n/g, '<br>') : '<span class="text-slate-600">Nenhuma</span>')}
                     </div>
                     <div class="flex gap-2 mt-4">
