@@ -41,7 +41,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 
-        <link rel="stylesheet" href="./audaz-bi.css?v=hoje-agend-20261219">
+        <link rel="stylesheet" href="./audaz-bi.css?v=presenca-20261228">
 </head>
 <body class="text-slate-100 min-h-screen overflow-x-hidden">
 
@@ -198,6 +198,9 @@
                         </button>
                         <button onclick="switchView('plantoes')" id="navLinkPlantoes" title="Plantões (Diamond / Roleta / Represados)" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-400 hover:text-slate-200">
                             <i class="fa-solid fa-clipboard-list text-violet-400"></i><span class="hidden lg:inline">Plantões</span>
+                        </button>
+                        <button onclick="switchView('presenca')" id="navLinkPresenca" style="display:none" title="Presença dos corretores (só diretor)" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-400 hover:text-slate-200">
+                            <i class="fa-solid fa-id-badge text-teal-300"></i><span class="hidden lg:inline">Presença</span>
                         </button>
                         <button onclick="switchView('tela')" id="navLinkTela" title="Tela de exibição (TV): funil do mês, feito hoje, docs do dia, dias sem doc, ranking e IPC" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-400 hover:text-slate-200">
                             <i class="fa-solid fa-tv text-emerald-400"></i><span class="hidden lg:inline">Tela</span>
@@ -1305,6 +1308,7 @@
                     </div>
                 </div>
 
+<div id="presencaSection" class="hidden"><div id="presencaRoot" class="pr-root space-y-4"></div></div>
 <div id="plantoesSection" class="hidden space-y-4">
                     <div class="flex items-center justify-between flex-wrap gap-3">
                         <div>
@@ -2016,13 +2020,14 @@
     </div>
 
     <!-- Lógica do BI separada do documento para facilitar manutenção. -->
-    <script src="./audaz-bi-core.js?v=metas-equipe-20261218"></script>
-    <script src="./audaz-bi-data.js?v=hoje-agend-20261219"></script>
+    <script src="./audaz-bi-core.js?v=presenca-20261228"></script>
+    <script src="./audaz-bi-data.js?v=presenca-20261228"></script>
     <script src="./audaz-bi-filters.js?v=aguard-desde-20261219"></script>
     <script src="./audaz-bi-analytics.js?v=gerente-cofre-20261218"></script>
     <script src="./audaz-bi-visao.js?v=gerente-cofre-20261218"></script>
     <script src="./audaz-bi-gerente.js?v=gerente-cofre-20261218"></script>
     <script src="./audaz-bi-integracao.js?v=integracao-sf-20261219e"></script>
+    <script src="./audaz-bi-presenca.js?v=presenca-20261228b"></script>
     <script src="./audaz-bi-calendar.js?v=filtros-compactos-20261218"></script>
     <script src="./audaz-bi-notas.js?v=notas-20261031b"></script>
     <script src="./audaz-bi-calc.js?v=calc-20261031"></script>
