@@ -692,7 +692,7 @@ const CAL_METRICS = {
         function statusAnaliseHtml(r) {
             if (!r._chaveAnalise) return '';
             const m = r._analiseManual;
-            const marca = m ? `<div class="mt-1 text-[9px] text-amber-300/80"><i class="fa-solid fa-pen mr-1"></i>Alterado no BI${r._analiseSfOrig && r._analiseSfOrig['Situação - Analise'] ? ` (era ${escDet(r._analiseSfOrig['Situação - Analise'])})` : ''}</div>` : '';
+            const marca = m ? `<div class="mt-1 text-[9px] text-amber-300/80"><i class="fa-solid fa-pen mr-1"></i>Alterado no BI${r._situacaoAntesManual ? ` (era ${escDet(r._situacaoAntesManual)})` : ''}</div>` : '';
             if (typeof isDiretor === 'undefined' || !isDiretor) return marca;
             const atual = m ? m.st : '';
             const ops = [['', 'Automático'], ...STATUS_ANALISE_MANUAL.map(x => [x, x])]
