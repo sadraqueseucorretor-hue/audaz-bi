@@ -110,7 +110,7 @@
             const q = stripDiacritics(anBusca).toLowerCase().trim();
             const dt = v => { const d = parseDate(v); return d ? d.getTime() : 0; };
             const linhas = todas.filter(r => (!anFiltroGrupo || anGrupo(r) === anFiltroGrupo) && (!anFiltroCorretor || r.Corretor === anFiltroCorretor)
-                && (!q || stripDiacritics([r.Cliente, r.Corretor, r.Equipe, r.Empreendimento, r.ID, r._analiseSf && r._analiseSf.Correspondente, r._analiseSf && r._analiseSf.FID, r._analiseSf && r._analiseSf.Oportunidade].join(' ')).toLowerCase().includes(q)))
+                && (!q || stripDiacritics([r.Cliente, r.Corretor, r.Equipe, r.Empreendimento, r.ID, diretor && notaAnalise(r) ? notaAnalise(r).txt : '', r._analiseSf && r._analiseSf.Correspondente, r._analiseSf && r._analiseSf.FID, r._analiseSf && r._analiseSf.Oportunidade].join(' ')).toLowerCase().includes(q)))
                 .sort((a, b) => (dt(b['Data Cadastro']) - dt(a['Data Cadastro'])) || String(a.Cliente || '').localeCompare(String(b.Cliente || ''), 'pt-BR'));
 
             if (!linhas.length) { lista.innerHTML = '<p class="text-center text-sm text-slate-500 py-10">Nenhuma análise com esses filtros.</p>'; return; }
@@ -150,10 +150,43 @@
                         ${a && a['Valor estimado'] ? info('Valor estimado', formatCurrency(a['Valor estimado'])) : ''}
                     </div>
                     ${manual ? `<div class="mt-1">${manual}</div>` : ''}
+                    ${diretor && r._chaveAnalise ? anNotaHtml(r, esc) : ''}
                     ${obs ? `<div class="mt-2 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2"><div class="text-[10px] font-black uppercase tracking-wider text-amber-300/90 mb-1"><i class="fa-solid fa-comment-dots mr-1"></i>Observação do banco</div><div class="text-[12px] text-slate-200 leading-relaxed whitespace-pre-wrap break-words">${esc(obs)}</div></div>`
                         : (a && diretor ? '<div class="mt-2 text-[10px] text-slate-600"><i class="fa-regular fa-comment mr-1"></i>Sem observação do banco.</div>' : '')}
                 </div>`;
             }).join('');
+        }
+
+        // Observação do diretor: mostra o texto salvo; "Editar" abre a caixa (Salvar / Cancelar).
+        const anNotaEditando = new Set();
+        function anNotaHtml(r, esc) {
+            const k = r._chaveAnalise, n = notaAnalise(r), ke = encodeURIComponent(k);
+            if (anNotaEditando.has(k)) return `<div class="an-nota mt-2 rounded-lg border border-violet-500/30 bg-violet-500/5 px-3 py-2">
+                    <div class="text-[10px] font-black uppercase tracking-wider text-violet-300 mb-1"><i class="fa-solid fa-pen-to-square mr-1"></i>Minha observação</div>
+                    <textarea id="anNota-${esc(ke)}" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-[12px] text-slate-100" placeholder="Ex.: cobrar extrato do FGTS até sexta; cliente com restrição no Serasa…">${esc(n ? n.txt : '')}</textarea>
+                    <div class="flex gap-2 mt-1.5"><button onclick="anNotaSalvar('${ke}')" class="lg-btn lg-btn-pri text-[11px]"><i class="fa-solid fa-check mr-1"></i>Salvar</button><button onclick="anNotaEditar('${ke}', false)" class="lg-btn text-[11px]">Cancelar</button></div>
+                </div>`;
+            if (n && n.txt) return `<div class="mt-2 rounded-lg border border-violet-500/25 bg-violet-500/5 px-3 py-2">
+                    <div class="flex items-center justify-between gap-2 mb-1"><div class="text-[10px] font-black uppercase tracking-wider text-violet-300"><i class="fa-solid fa-note-sticky mr-1"></i>Minha observação <span class="font-semibold normal-case tracking-normal text-slate-500">· ${esc(new Date(n.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</span></div>
+                    <button onclick="anNotaEditar('${ke}', true)" class="text-[10px] font-bold text-violet-300 hover:text-violet-200"><i class="fa-solid fa-pen mr-1"></i>Editar</button></div>
+                    <div class="text-[12px] text-slate-200 leading-relaxed whitespace-pre-wrap break-words">${esc(n.txt)}</div>
+                </div>`;
+            return `<button onclick="anNotaEditar('${ke}', true)" class="mt-2 text-[11px] font-bold text-violet-300 hover:text-violet-200"><i class="fa-solid fa-plus mr-1"></i>Adicionar observação</button>`;
+        }
+        function anNotaEditar(ke, abrir) {
+            const k = decodeURIComponent(ke);
+            if (abrir) anNotaEditando.add(k); else anNotaEditando.delete(k);
+            anRender(true);
+            if (abrir) { const t = document.getElementById('anNota-' + ke); if (t) { t.focus(); t.selectionStart = t.value.length; } }
+        }
+        function anNotaSalvar(ke) {
+            const k = decodeURIComponent(ke), t = document.getElementById('anNota-' + ke);
+            salvarNotaAnalise(k, t ? t.value : '').then(ok => {
+                if (!ok) return;
+                anNotaEditando.delete(k);
+                anRender(true);
+                showToast('Observação salva.');
+            });
         }
 
         function anAlterarStatus(chaveEnc, st) {
