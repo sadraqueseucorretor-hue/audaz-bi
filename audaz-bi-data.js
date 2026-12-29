@@ -3349,8 +3349,15 @@
             { key: 'represados', label: 'Represados', cor: 'amber', icon: 'fa-users' }
         ];
         let plantaoEscalasCfg = PLANTAO_ESCALAS_PADRAO.map(e => Object.assign({}, e));
+        // TURNOS (28/12/2026): uma escala pode ser dividida em Manhã e Tarde (`turnos: true`). Cada
+        // pessoa na fila ganha `turno: 'M' | 'T'`, e as vagas da escala valem POR turno. A fila
+        // continua uma lista só por dia — resumo da semana, total e impressão seguem lendo p.nome.
+        // Sem `turnos` definido, o "Plantão Passaré" já nasce com turnos (pedido do gestor).
+        const PLANTAO_TURNOS = [{ k: 'M', rot: 'Manhã', ico: 'fa-sun', cls: 'text-amber-300' }, { k: 'T', rot: 'Tarde', ico: 'fa-cloud-sun', cls: 'text-orange-300' }];
+        function plantaoCfgLimpa(e) { const o = { key: e.key, label: e.label || e.key, cor: e.cor || 'violet', icon: e.icon || 'fa-star' }; if (e.turnos !== undefined) o.turnos = !!e.turnos; return o; }
+        const plantaoTemTurnos = e => e.turnos !== undefined ? !!e.turnos : /plant[aã]o\s+passar/i.test(stripDiacritics(e.label || ''));
         let ESCALAS_PLANTAO_DEF = [];   // derivada de plantaoEscalasCfg (com as classes Tailwind)
-        function plantaoDefDe(e) { const c = PLANTAO_CORES.includes(e.cor) ? e.cor : 'violet'; return { key: e.key, label: e.label || e.key, cor: c, icon: e.icon || 'fa-star', text: `text-${c}-400`, bg: `bg-${c}-500/15`, border: `border-${c}-500/40` }; }
+        function plantaoDefDe(e) { const c = PLANTAO_CORES.includes(e.cor) ? e.cor : 'violet'; return { key: e.key, label: e.label || e.key, cor: c, icon: e.icon || 'fa-star', turnos: plantaoTemTurnos(e), text: `text-${c}-400`, bg: `bg-${c}-500/15`, border: `border-${c}-500/40` }; }
         function rebuildEscalasPlantaoDef() {
             ESCALAS_PLANTAO_DEF = plantaoEscalasCfg.map(plantaoDefDe);
             // garante as estruturas por escala (uma escala nova entra vazia; uma removida mantém os dados guardados)
@@ -3363,7 +3370,7 @@
         function loadPlantaoEscalasCfg() {
             try {
                 const saved = JSON.parse(localStorage.getItem(`${appId}-plantao-escalas`) || 'null');
-                if (Array.isArray(saved) && saved.length) plantaoEscalasCfg = saved.filter(e => e && e.key).map(e => ({ key: e.key, label: e.label || e.key, cor: e.cor || 'violet', icon: e.icon || 'fa-star' }));
+                if (Array.isArray(saved) && saved.length) plantaoEscalasCfg = saved.filter(e => e && e.key).map(plantaoCfgLimpa);
             } catch (e) {}
             rebuildEscalasPlantaoDef();
         }
@@ -3473,7 +3480,8 @@
                     <input value="${(e.label || '').replace(/"/g, '&quot;')}" placeholder="Nome da escala" oninput="plantaoEscalasRascunho[${i}].label=this.value" class="flex-1 min-w-[110px] bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-sm font-bold text-slate-100 outline-none focus:border-brand-500">
                     <select onchange="plantaoEscalasRascunho[${i}].cor=this.value; renderPlantaoEscalasEditor()" title="Cor" class="bg-slate-950 border border-slate-800 rounded-lg px-1.5 py-1.5 text-xs text-${c}-300">${PLANTAO_CORES.map(x => `<option value="${x}" ${x === c ? 'selected' : ''}>${x}</option>`).join('')}</select>
                     <select onchange="plantaoEscalasRascunho[${i}].icon=this.value; renderPlantaoEscalasEditor()" title="Ícone" class="bg-slate-950 border border-slate-800 rounded-lg px-1.5 py-1.5 text-xs text-slate-300">${PLANTAO_ICONES.map(x => `<option value="${x}" ${x === e.icon ? 'selected' : ''}>${x.replace('fa-', '')}</option>`).join('')}</select>
-                    <label class="flex items-center gap-1 text-[10px] text-slate-500 shrink-0">vagas <input type="number" min="0" value="${e.vagas}" onchange="plantaoEscalasRascunho[${i}].vagas=Math.max(0, parseInt(this.value,10)||0)" class="w-14 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-sm text-slate-200 text-center"></label>
+                    <label class="flex items-center gap-1 text-[10px] text-slate-400 shrink-0 cursor-pointer" title="Divide a escala em Manhã e Tarde; as vagas valem por turno"><input type="checkbox" ${plantaoTemTurnos(e) ? 'checked' : ''} onchange="plantaoEscalasRascunho[${i}].turnos=this.checked; renderPlantaoEscalasEditor()" class="accent-amber-400"> Manhã/Tarde</label>
+                    <label class="flex items-center gap-1 text-[10px] text-slate-500 shrink-0">vagas${plantaoTemTurnos(e) ? '/turno' : ''} <input type="number" min="0" value="${e.vagas}" onchange="plantaoEscalasRascunho[${i}].vagas=Math.max(0, parseInt(this.value,10)||0)" class="w-14 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-sm text-slate-200 text-center"></label>
                     <div class="flex flex-col gap-0.5 shrink-0"><button onclick="plantaoMoverEscala(${i},-1)" ${i === 0 ? 'disabled' : ''} class="text-slate-500 hover:text-slate-200 disabled:opacity-20 text-[10px]"><i class="fa-solid fa-chevron-up"></i></button><button onclick="plantaoMoverEscala(${i},1)" ${i === r.length - 1 ? 'disabled' : ''} class="text-slate-500 hover:text-slate-200 disabled:opacity-20 text-[10px]"><i class="fa-solid fa-chevron-down"></i></button></div>
                     <button onclick="plantaoRemoverEscala(${i})" title="${temDados ? 'Remover (os dias já escalados ficam guardados)' : 'Remover'}" class="text-slate-600 hover:text-rose-400 shrink-0"><i class="fa-solid fa-trash text-xs"></i></button>
                 </div>`;
@@ -3498,7 +3506,7 @@
             if (!r.length) { showToast('Deixe pelo menos uma escala.', true); return; }
             if (r.some(e => !e.label)) { showToast('Toda escala precisa de um nome.', true); return; }
             r.forEach(e => { vagasPorEscala[e.key] = Math.max(0, parseInt(e.vagas, 10) || 0); });
-            plantaoEscalasCfg = r.map(e => ({ key: e.key, label: e.label, cor: e.cor, icon: e.icon }));
+            plantaoEscalasCfg = r.map(e => plantaoCfgLimpa(Object.assign({}, e, { turnos: plantaoTemTurnos(e) })));
             savePlantaoEscalasCfg();
             fecharPlantaoVagasModal();
             renderPlantoes();
@@ -3550,12 +3558,13 @@
 
             const vagas = vagasPorEscala[escalaKey];
             const fila = escalasPlantao[escalaKey][iso] || [];
+            const conteudoEl = document.getElementById('plantaoDiaModalConteudo');
+            if (!conteudoEl) return;
+            if (escalaDef.turnos) { conteudoEl.innerHTML = plantaoModalTurnosHTML(escalaDef, iso, fila, vagas); return; }
             const nomesNaFila = fila.map(p => p.nome);
             const disponiveis = getActiveCorretores().filter(n => !nomesNaFila.includes(n));
             const podeAdicionar = fila.length < vagas;
 
-            const conteudoEl = document.getElementById('plantaoDiaModalConteudo');
-            if (!conteudoEl) return;
             conteudoEl.innerHTML = `
                 <div class="flex flex-col gap-1.5">
                     ${fila.length ? fila.map((pessoa, idx) => `
@@ -3581,6 +3590,60 @@
                 </div>` : `<p class="text-[10px] text-amber-400 mt-3 pt-3 border-t border-slate-800/60 flex items-center gap-1.5"><i class="fa-solid fa-circle-check"></i> Vagas completas pra essa escala nesse dia.</p>`}`;
         }
 
+        // Modal de uma escala com turnos: uma seção por turno (fila própria, vagas próprias, adicionar
+        // corretor/equipe naquele turno). Quem foi escalado antes dos turnos existirem aparece em
+        // "Sem turno", com botões para mandar pra Manhã ou Tarde.
+        const plantaoTurnoDe = p => (p && (p.turno === 'M' || p.turno === 'T')) ? p.turno : '';
+        function plantaoModalTurnosHTML(escalaDef, iso, fila, vagas) {
+            const escalaKey = escalaDef.key;
+            const linha = (pessoa, idx, irmaos) => {
+                const pos = irmaos.indexOf(idx);
+                return `<div class="flex items-center gap-2 bg-slate-950/50 border border-slate-800/70 rounded-lg px-2.5 py-1.5">
+                    <span class="${escalaDef.text} font-extrabold text-xs w-6 shrink-0">${pos + 1}º</span>
+                    ${plantaoAvatar(pessoa, 'h-6 w-6', 'text-[9px]')}
+                    <span class="flex-1 min-w-0 truncate text-sm font-semibold text-slate-200">${pessoa.nome}</span>
+                    ${plantaoTurnoDe(pessoa) ? '' : PLANTAO_TURNOS.map(t => `<button onclick="plantaoDefinirTurno('${escalaKey}','${iso}',${idx},'${t.k}')" class="text-[9px] font-bold px-1.5 py-1 rounded bg-slate-800 ${t.cls} hover:bg-slate-700 shrink-0"><i class="fa-solid ${t.ico} mr-0.5"></i>${t.rot}</button>`).join('')}
+                    <button onclick="togglePlantaoConfirmado('${escalaKey}','${iso}',${idx})" class="text-[9px] font-bold px-1.5 py-1 rounded transition shrink-0 ${pessoa.confirmado ? 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25' : 'bg-amber-500/15 text-amber-400 hover:bg-amber-500/25'}">${pessoa.confirmado ? 'Confirmado' : 'Aguardando'}</button>
+                    <button onclick="moverPlantaoDia('${escalaKey}','${iso}', ${idx}, -1)" ${pos === 0 ? 'disabled' : ''} class="h-7 w-7 shrink-0 rounded text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition"><i class="fa-solid fa-chevron-up text-[10px]"></i></button>
+                    <button onclick="moverPlantaoDia('${escalaKey}','${iso}', ${idx}, 1)" ${pos === irmaos.length - 1 ? 'disabled' : ''} class="h-7 w-7 shrink-0 rounded text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition"><i class="fa-solid fa-chevron-down text-[10px]"></i></button>
+                    <button onclick="removerPlantaoDia('${escalaKey}','${iso}', ${idx})" class="h-7 w-7 shrink-0 rounded text-rose-400 hover:text-rose-300 transition"><i class="fa-solid fa-xmark text-[10px]"></i></button>
+                </div>`;
+            };
+            const semTurno = fila.map((p, i) => i).filter(i => !plantaoTurnoDe(fila[i]));
+            const secoes = PLANTAO_TURNOS.map(t => {
+                const idxs = fila.map((p, i) => i).filter(i => plantaoTurnoDe(fila[i]) === t.k);
+                const nomesTurno = idxs.map(i => fila[i].nome);
+                const disponiveis = getActiveCorretores().filter(n => !nomesTurno.includes(n));
+                const pode = idxs.length < vagas;
+                return `<div class="rounded-xl border border-slate-800 bg-slate-900/40 p-2.5">
+                    <div class="flex items-center justify-between mb-2"><span class="text-xs font-extrabold uppercase tracking-wide ${t.cls}"><i class="fa-solid ${t.ico} mr-1"></i>${t.rot}</span><span class="text-[10px] font-bold text-slate-400">${idxs.length}/${vagas} vagas</span></div>
+                    <div class="flex flex-col gap-1.5">${idxs.length ? idxs.map(i => linha(fila[i], i, idxs)).join('') : '<p class="text-xs text-slate-500 italic px-1">Ninguém neste turno ainda.</p>'}</div>
+                    ${pode ? plantaoEquipesBotoesHTML(escalaKey, iso, nomesTurno, t.k) : ''}
+                    ${pode ? `<div class="flex items-center gap-2 mt-2.5 pt-2.5 border-t border-slate-800/60">
+                        <select id="plantaoAddSelect-${t.k}" class="flex-1 bg-slate-950 border border-slate-800 text-xs rounded-lg px-2.5 py-2 text-slate-300 outline-none cursor-pointer focus:border-brand-500 transition">
+                            <option value="">+ Adicionar corretor na ${t.rot.toLowerCase()}...</option>
+                            ${disponiveis.map(n => `<option value="${n}">${n}</option>`).join('')}
+                        </select>
+                        <button onclick="adicionarPlantaoDia('${escalaKey}','${iso}','${t.k}')" class="text-xs font-bold text-white bg-brand-500 hover:bg-brand-600 transition px-3 py-2 rounded-lg shrink-0">Adicionar</button>
+                    </div>` : `<p class="text-[10px] text-amber-400 mt-2 flex items-center gap-1.5"><i class="fa-solid fa-circle-check"></i> Vagas completas na ${t.rot.toLowerCase()}.</p>`}
+                </div>`;
+            }).join('');
+            return `<div class="flex flex-col gap-3">
+                ${semTurno.length ? `<div class="rounded-xl border border-amber-500/30 bg-amber-500/5 p-2.5"><p class="text-[11px] font-bold text-amber-300 mb-2"><i class="fa-solid fa-circle-question mr-1"></i>Sem turno definido — escolha Manhã ou Tarde</p><div class="flex flex-col gap-1.5">${semTurno.map(i => linha(fila[i], i, semTurno)).join('')}</div></div>` : ''}
+                ${secoes}</div>`;
+        }
+        function plantaoDefinirTurno(escalaKey, iso, idx, turno) {
+            const fila = escalasPlantao[escalaKey][iso];
+            if (!fila || !fila[idx]) return;
+            const vagas = vagasPorEscala[escalaKey];
+            if (fila.filter(p => plantaoTurnoDe(p) === turno).length >= vagas) { showToast('Vagas completas nesse turno.', true); return; }
+            if (fila.some((p, i) => i !== idx && plantaoTurnoDe(p) === turno && p.nome === fila[idx].nome)) { showToast('Essa pessoa já está nesse turno.', true); return; }
+            fila[idx].turno = turno;
+            saveEscalasPlantao();
+            renderPlantaoDiaModalConteudo();
+            renderPlantoes();
+        }
+
         function togglePlantaoConfirmado(escalaKey, iso, idx) {
             const fila = escalasPlantao[escalaKey][iso];
             if (!fila || !fila[idx]) return;
@@ -3590,14 +3653,15 @@
             renderPlantoes();
         }
 
-        function adicionarPlantaoDia(escalaKey, iso) {
-            const sel = document.getElementById('plantaoAddSelect');
+        function adicionarPlantaoDia(escalaKey, iso, turno) {
+            const sel = document.getElementById(turno ? `plantaoAddSelect-${turno}` : 'plantaoAddSelect');
             const nome = sel ? sel.value : '';
             if (!nome) return;
             if (!escalasPlantao[escalaKey][iso]) escalasPlantao[escalaKey][iso] = [];
             const fila = escalasPlantao[escalaKey][iso];
-            if (fila.length >= vagasPorEscala[escalaKey]) { showToast('Vagas completas pra essa escala nesse dia.', true); return; }
-            if (!fila.some(p => p.nome === nome)) fila.push({ nome, confirmado: false });
+            const doTurno = turno ? fila.filter(p => plantaoTurnoDe(p) === turno) : fila;
+            if (doTurno.length >= vagasPorEscala[escalaKey]) { showToast(turno ? 'Vagas completas nesse turno.' : 'Vagas completas pra essa escala nesse dia.', true); return; }
+            if (!doTurno.some(p => p.nome === nome)) fila.push(turno ? { nome, confirmado: false, turno } : { nome, confirmado: false });
             saveEscalasPlantao();
             renderPlantaoDiaModalConteudo();
             renderPlantoes();
@@ -3611,7 +3675,7 @@
             if (pessoa && pessoa.equipe) return `<span class="${tam} shrink-0 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 inline-flex items-center justify-center"><i class="fa-solid fa-people-group ${txt}"></i></span>`;
             return corretorAvatarInner(pessoa.nome, tam, txt, 'shrink-0');
         }
-        function plantaoEquipesBotoesHTML(escalaKey, iso, nomesNaFila) {
+        function plantaoEquipesBotoesHTML(escalaKey, iso, nomesNaFila, turno) {
             const vistas = new Set();
             // Só as equipes que têm gerente no organograma (as 5 equipes do BI).
             const equipes = (typeof organograma !== 'undefined' ? organograma : []).filter(n => n.role === 'Gerente' && n.equipe).map(n => n.equipe)
@@ -3624,17 +3688,18 @@
                 <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5"><i class="fa-solid fa-people-group mr-1"></i>Colocar equipe no plantão</p>
                 <div class="flex flex-wrap gap-1.5">${equipes.map(eq => {
                     const ja = nomesNaFila.includes(`Equipe ${eq}`);
-                    return `<button type="button" ${ja ? 'disabled' : ''} onclick="adicionarEquipePlantao('${escalaKey}','${iso}','${esc(eq)}')"
+                    return `<button type="button" ${ja ? 'disabled' : ''} onclick="adicionarEquipePlantao('${escalaKey}','${iso}','${esc(eq)}'${turno ? `,'${turno}'` : ''})"
                         class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 disabled:opacity-35 disabled:cursor-not-allowed transition"><i class="fa-solid fa-people-group mr-1 text-[10px]"></i>${eq}${ja ? ' ✓' : ''}</button>`;
                 }).join('')}</div></div>`;
         }
-        function adicionarEquipePlantao(escalaKey, iso, equipe) {
+        function adicionarEquipePlantao(escalaKey, iso, equipe, turno) {
             if (!escalasPlantao[escalaKey][iso]) escalasPlantao[escalaKey][iso] = [];
             const fila = escalasPlantao[escalaKey][iso];
             const nome = `Equipe ${equipe}`;
-            if (fila.some(p => p.nome === nome)) return;
-            if (fila.length >= vagasPorEscala[escalaKey]) { showToast('Vagas completas pra essa escala nesse dia.', true); return; }
-            fila.push({ nome, equipe, confirmado: false });
+            const doTurno = turno ? fila.filter(p => plantaoTurnoDe(p) === turno) : fila;
+            if (doTurno.some(p => p.nome === nome)) return;
+            if (doTurno.length >= vagasPorEscala[escalaKey]) { showToast(turno ? 'Vagas completas nesse turno.' : 'Vagas completas pra essa escala nesse dia.', true); return; }
+            fila.push(turno ? { nome, equipe, confirmado: false, turno } : { nome, equipe, confirmado: false });
             saveEscalasPlantao();
             renderPlantaoDiaModalConteudo();
             renderPlantoes();
@@ -3654,7 +3719,10 @@
         function moverPlantaoDia(escalaKey, iso, idx, direcao) {
             const fila = escalasPlantao[escalaKey][iso];
             if (!fila) return;
-            const novoIdx = idx + direcao;
+            // Com turnos, sobe/desce só entre as pessoas do mesmo turno.
+            let novoIdx = idx + direcao;
+            const def = ESCALAS_PLANTAO_DEF.find(e => e.key === escalaKey);
+            if (def && def.turnos) { const t = plantaoTurnoDe(fila[idx]); while (novoIdx >= 0 && novoIdx < fila.length && plantaoTurnoDe(fila[novoIdx]) !== t) novoIdx += direcao; }
             if (novoIdx < 0 || novoIdx >= fila.length) return;
             [fila[idx], fila[novoIdx]] = [fila[novoIdx], fila[idx]];
             saveEscalasPlantao();
@@ -3675,6 +3743,26 @@
         function plantaoEscalaBlocoHTML(escalaDef, iso) {
             const vagas = vagasPorEscala[escalaDef.key];
             const fila = escalasPlantao[escalaDef.key][iso] || [];
+            if (escalaDef.turnos) {
+                const pessoaLinha = (pessoa, n) => `<div class="flex items-start gap-1.5 min-w-0"><span class="text-[10px] font-extrabold ${escalaDef.text} w-4 shrink-0 pt-0.5">${n}º</span>${plantaoAvatar(pessoa, 'h-5 w-5', 'text-[8px]')}<span class="text-xs font-semibold text-slate-100 leading-tight break-words">${pessoa.nome}</span></div>`;
+                const grupos = PLANTAO_TURNOS.map(t => ({ t, ps: fila.filter(p => plantaoTurnoDe(p) === t.k) }));
+                const semTurno = fila.filter(p => !plantaoTurnoDe(p));
+                return `
+                <div class="px-3 py-2.5 cursor-pointer hover:bg-slate-800/30 transition" onclick="abrirPlantaoDiaModal('${escalaDef.key}', '${iso}')">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <div class="flex items-center gap-1.5">
+                            <div class="h-5 w-5 rounded-full ${escalaDef.bg} flex items-center justify-center shrink-0"><i class="fa-solid ${escalaDef.icon} ${escalaDef.text} text-[9px]"></i></div>
+                            <span class="text-[10px] font-extrabold uppercase tracking-wide ${escalaDef.text}">${escalaDef.label}</span>
+                        </div>
+                        <span class="text-[10px] font-bold text-slate-400">${fila.length}/${vagas * 2}</span>
+                    </div>
+                    ${semTurno.length ? `<div class="mb-1.5"><p class="text-[9px] font-bold text-amber-300 mb-1"><i class="fa-solid fa-circle-question mr-0.5"></i>Sem turno</p><div class="flex flex-col gap-1">${semTurno.map((p, i) => pessoaLinha(p, i + 1)).join('')}</div></div>` : ''}
+                    <div class="flex flex-col gap-1.5">${grupos.map(({ t, ps }) => `<div class="rounded-lg bg-slate-950/40 border border-slate-800/70 px-2 py-1.5">
+                        <div class="flex items-center justify-between mb-1"><span class="text-[9px] font-extrabold uppercase tracking-wider ${t.cls}"><i class="fa-solid ${t.ico} mr-1"></i>${t.rot}</span><span class="text-[9px] font-bold text-slate-500">${ps.length}/${vagas}</span></div>
+                        ${ps.length ? `<div class="flex flex-col gap-1">${ps.map((p, i) => pessoaLinha(p, i + 1)).join('')}</div>` : '<p class="text-[10px] text-slate-600 italic">Sem escala</p>'}
+                    </div>`).join('')}</div>
+                </div>`;
+            }
             return `
                 <div class="px-3 py-2.5 cursor-pointer hover:bg-slate-800/30 transition" onclick="abrirPlantaoDiaModal('${escalaDef.key}', '${iso}')">
                     <div class="flex items-center justify-between mb-2">
@@ -3717,8 +3805,10 @@
             const domingo = dias[6].d;
             const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             const linhas = ESCALAS_PLANTAO_DEF.map(e => `<tr>
-                <td class="pp-escala">${esc(e.label)}<small>${vagasPorEscala[e.key] || 0} vaga(s)/dia</small></td>
-                ${dias.map(x => { const fila = (escalasPlantao[e.key] || {})[x.iso] || []; return `<td>${fila.length ? `<ol>${fila.map(p => `<li class="${p.confirmado ? '' : 'pp-aguard'}">${p.confirmado ? '✔' : '○'} ${esc(p.nome)}</li>`).join('')}</ol>` : '<span class="pp-vazio">—</span>'}</td>`; }).join('')}
+                <td class="pp-escala">${esc(e.label)}<small>${vagasPorEscala[e.key] || 0} vaga(s)/${e.turnos ? 'turno (manhã e tarde)' : 'dia'}</small></td>
+                ${dias.map(x => { const fila = (escalasPlantao[e.key] || {})[x.iso] || []; const lista = ps => `<ol>${ps.map(p => `<li class="${p.confirmado ? '' : 'pp-aguard'}">${p.confirmado ? '✔' : '○'} ${esc(p.nome)}</li>`).join('')}</ol>`;
+                    if (e.turnos) { const semT = fila.filter(p => !plantaoTurnoDe(p)); return `<td>${semT.length ? lista(semT) : ''}${PLANTAO_TURNOS.map(t => { const ps = fila.filter(p => plantaoTurnoDe(p) === t.k); return `<div class="pp-turno"><b>${t.rot}:</b> ${ps.length ? lista(ps) : '<span class="pp-vazio">—</span>'}</div>`; }).join('')}</td>`; }
+                    return `<td>${fila.length ? lista(fila) : '<span class="pp-vazio">—</span>'}</td>`; }).join('')}
             </tr>`).join('');
             const infos = ESCALAS_PLANTAO_DEF.filter(e => (plantaoInfoEscala[e.key] || '').trim()).map(e => `<div class="pp-bloco"><h3>${esc(e.label)}</h3>${(plantaoInfoEscala[e.key] || '').split('\n').filter(l => l.trim()).map(l => `<p>${esc(l.trim().replace(/^(➡️|➡|→|->|=>)\s*/, '→ '))}</p>`).join('')}</div>`).join('');
             const area = document.getElementById('plantaoPrintArea');
@@ -4119,7 +4209,7 @@
                 if (data.vagasPorEscala && typeof data.vagasPorEscala === 'object') { vagasPorEscala = Object.assign({ diamond: 3, roleta: 2, represados: 1 }, data.vagasPorEscala); saveLocalSetting(`${appId}-vagas-por-escala`, JSON.stringify(vagasPorEscala)); }
                 if (data.plantaoInfoEscala && typeof data.plantaoInfoEscala === 'object') { plantaoInfoEscala = Object.assign({ diamond: '', roleta: '', represados: '' }, data.plantaoInfoEscala); saveLocalSetting(`${appId}-plantao-info-escala`, JSON.stringify(plantaoInfoEscala)); }
                 if (Array.isArray(data.sistemasCorretor) && data.sistemasCorretor.length) { definirSistemasCorretor(data.sistemasCorretor); saveLocalSetting(`${appId}-sistemas-corretor`, JSON.stringify(SISTEMAS_CORRETOR)); }
-                if (Array.isArray(data.plantaoEscalas) && data.plantaoEscalas.length) { plantaoEscalasCfg = data.plantaoEscalas.filter(e => e && e.key).map(e => ({ key: e.key, label: e.label || e.key, cor: e.cor || 'violet', icon: e.icon || 'fa-star' })); saveLocalSetting(`${appId}-plantao-escalas`, JSON.stringify(plantaoEscalasCfg)); }
+                if (Array.isArray(data.plantaoEscalas) && data.plantaoEscalas.length) { plantaoEscalasCfg = data.plantaoEscalas.filter(e => e && e.key).map(plantaoCfgLimpa); saveLocalSetting(`${appId}-plantao-escalas`, JSON.stringify(plantaoEscalasCfg)); }
                 rebuildEscalasPlantaoDef();
                 // Prospecção: o campo antigo (antes de cada mês ter documento próprio) só vale
                 // enquanto existir — ver aplicarProspeccaoNuvem / migrarProspeccaoLegado.
