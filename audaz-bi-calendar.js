@@ -649,7 +649,7 @@ const CAL_METRICS = {
                         <td class="p-2.5 pl-3">
                             <div class="font-bold text-slate-100 text-[12px] leading-tight">${escDet(r.Cliente || '-')}</div>
                             <div class="text-[9px] text-slate-600 font-mono mt-0.5">${escDet(String(r.ID || '-').replace(/^#?/, '#'))}</div>
-                            ${!agenda ? analiseSfInfoHtml(r) : ''}
+                            ${!agenda ? analiseSfInfoHtml(r) + detailNotaHtml(r) : ''}
                         </td>
                         <td class="p-2.5 text-[11px]">
                             <div class="font-semibold text-slate-200">${escDet(r.Corretor || '-')}</div>
@@ -685,7 +685,6 @@ const CAL_METRICS = {
             return `<div class="mt-1 text-[10px] text-slate-400 leading-snug max-w-[260px]"><span class="text-slate-500">CCA:</span> ${escDet(a.Correspondente || '—')}</div>
                 <div class="text-[10px] text-slate-400"><span class="text-slate-500">FID:</span> <span class="font-mono">${escDet(a.FID || '—')}</span> · <span class="text-slate-500">Salesforce:</span> ${escDet(a.Status || 'Em análise')}</div>
                 ${a.Oportunidade && typeof anLinkOp === 'function' ? `<a href="${anLinkOp(a.Oportunidade)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 mt-1 text-[10px] font-bold text-sky-300 hover:text-sky-200"><i class="fa-solid fa-arrow-up-right-from-square"></i>Abrir ${escDet(a.Oportunidade)}</a>` : ''}
-                ${(() => { const n = typeof isDiretor !== 'undefined' && isDiretor && typeof notaAnalise === 'function' ? notaAnalise(r) : null; return n && n.txt ? `<div class="mt-1 rounded border border-violet-500/25 bg-violet-500/5 px-2 py-1 text-[10px] text-slate-200 leading-snug max-w-[340px] whitespace-pre-wrap break-words"><div class="text-[9px] font-black uppercase tracking-wider text-violet-300"><i class="fa-solid fa-note-sticky mr-1"></i>Minha observação</div>${escDet(n.txt)}</div>` : ''; })()}
                 ${obs ? `<div class="mt-1 rounded border border-amber-500/20 bg-amber-500/5 px-2 py-1 text-[10px] text-slate-200 leading-snug max-w-[340px] whitespace-pre-wrap break-words"><div class="text-[9px] font-black uppercase tracking-wider text-amber-300/90"><i class="fa-solid fa-comment-dots mr-1"></i>Observação do banco</div>${escDet(obs)}</div>` : ''}`;
         }
         // Diretor troca o status da análise (ex.: Pendente → Aprovado / Aprovado Pendente). Os dois
@@ -699,6 +698,35 @@ const CAL_METRICS = {
             const ops = [['', 'Automático'], ...STATUS_ANALISE_MANUAL.map(x => [x, x])]
                 .map(([v, t]) => `<option value="${escDet(v)}"${v === atual ? ' selected' : ''}>${escDet(t)}</option>`).join('');
             return marca + `<select onchange="alterarStatusAnaliseDetalhe('${encodeURIComponent(r._chaveAnalise)}', this.value)" title="Alterar o status desta análise" class="mt-1 text-[10px] bg-slate-950 border border-slate-700 rounded px-1 py-0.5 text-slate-200">${ops}</select>`;
+        }
+        // "Minha observação" (diretor) direto na lista de Análises / Aprovações / Vendas — a mesma
+        // do painel Acompanhamento de análises (privado/analises-notas).
+        const detailNotaEditando = new Set();
+        function detailNotaHtml(r) {
+            const k = r._chaveAnalise;
+            if (!k || typeof isDiretor === 'undefined' || !isDiretor || typeof notaAnalise !== 'function') return '';
+            const n = notaAnalise(r), ke = encodeURIComponent(k);
+            if (detailNotaEditando.has(k)) return `<div class="mt-1.5 max-w-[340px]">
+                    <textarea id="detNota-${escDet(ke)}" rows="3" class="w-full bg-slate-950 border border-violet-500/40 rounded px-2 py-1 text-[11px] text-slate-100" placeholder="Sua observação sobre este cliente…">${escDet(n ? n.txt : '')}</textarea>
+                    <div class="flex gap-1.5 mt-1"><button onclick="detailNotaSalvar('${ke}')" class="text-[10px] font-bold px-2 py-0.5 rounded bg-violet-500/20 border border-violet-500/40 text-violet-200"><i class="fa-solid fa-check mr-1"></i>Salvar</button><button onclick="detailNotaEditar('${ke}', false)" class="text-[10px] font-bold px-2 py-0.5 rounded border border-slate-600 text-slate-300">Cancelar</button></div>
+                </div>`;
+            if (n && n.txt) return `<div class="mt-1.5 rounded border border-violet-500/25 bg-violet-500/5 px-2 py-1 text-[10px] text-slate-200 leading-snug max-w-[340px] whitespace-pre-wrap break-words"><div class="flex justify-between gap-2 text-[9px] font-black uppercase tracking-wider text-violet-300"><span><i class="fa-solid fa-note-sticky mr-1"></i>Minha observação</span><button onclick="detailNotaEditar('${ke}', true)" class="normal-case tracking-normal font-bold hover:text-violet-200"><i class="fa-solid fa-pen mr-0.5"></i>Editar</button></div>${escDet(n.txt)}</div>`;
+            return `<button onclick="detailNotaEditar('${ke}', true)" class="mt-1 text-[10px] font-bold text-violet-300 hover:text-violet-200"><i class="fa-solid fa-plus mr-1"></i>Observação</button>`;
+        }
+        function detailNotaEditar(ke, abrir) {
+            const k = decodeURIComponent(ke);
+            if (abrir) detailNotaEditando.add(k); else detailNotaEditando.delete(k);
+            renderDetailProdRows();
+            if (abrir) { const t = document.getElementById('detNota-' + ke); if (t) { t.focus(); t.selectionStart = t.value.length; } }
+        }
+        function detailNotaSalvar(ke) {
+            const k = decodeURIComponent(ke), t = document.getElementById('detNota-' + ke);
+            salvarNotaAnalise(k, t ? t.value : '').then(ok => {
+                if (!ok) return;
+                detailNotaEditando.delete(k);
+                renderDetailProdRows();
+                showToast('Observação salva.');
+            });
         }
         function alterarStatusAnaliseDetalhe(chaveEnc, st) {
             const chave = decodeURIComponent(chaveEnc);
