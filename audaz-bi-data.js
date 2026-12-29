@@ -5167,16 +5167,33 @@
 
         // Tira do dataset o que veio do Salesforce (linhas novas e aprovações sobrepostas), deixando
         // exatamente o que a planilha disse. Usado antes de reaplicar e pra comparar com a planilha.
-        const ANALISE_SF_CAMPOS = ['Situação - Analise', 'Data Aprovação', 'Mês Aprovação'];
+        // SÓ SALESFORCE (29/12/2026, pedido do gestor): a partir do início do Salesforce (Dezembro/2026),
+        // a ANÁLISE vem só dele. Linha da planilha desse período que bate com o Salesforce recebe a data,
+        // o mês e a situação do Salesforce; a que não bate perde os campos de análise (continua valendo
+        // pra VENDA, se tiver). Antes do Salesforce, a planilha segue como era (histórico).
+        const ANALISE_SF_CAMPOS = ['Situação - Analise', 'Data Aprovação', 'Mês Aprovação', 'Data Cadastro', 'Mês Cadastro'];
+        function guardarOrigAnaliseSf(r) {
+            if (r._analiseSfOrig) return;
+            const orig = {}; ANALISE_SF_CAMPOS.forEach(c => { orig[c] = r[c]; });
+            // alinharMesesComerciaisPorData guarda o mês original da planilha e volta pra ele quando a
+            // data fica vazia — guardamos/zeramos junto, senão a linha "sem análise" voltaria a contar.
+            orig.__mp = r._mesPlanilha ? { c: r._mesPlanilha['Mês Cadastro'], a: r._mesPlanilha['Mês Aprovação'] } : null;
+            Object.defineProperty(r, '_analiseSfOrig', { value: orig, enumerable: false, configurable: true, writable: true });
+        }
         function desfazerAnalisesSalesforce(rows) {
             const fica = [];
             (rows || []).forEach(r => {
                 if (!r || r._analiseSfNova) return;
                 if (r._analiseSfOrig) {
-                    ANALISE_SF_CAMPOS.forEach(k => { if (r._analiseSfOrig[k] === undefined) delete r[k]; else r[k] = r._analiseSfOrig[k]; });
-                    if (r._mesPlanilha) delete r._mesPlanilha['Mês Aprovação'];
-                    delete r._analiseSfOrig; delete r._analiseSf;
+                    const o = r._analiseSfOrig;
+                    ANALISE_SF_CAMPOS.forEach(k => { if (o[k] === undefined) delete r[k]; else r[k] = o[k]; });
+                    if (r._mesPlanilha) {
+                        if (o.__mp) { r._mesPlanilha['Mês Cadastro'] = o.__mp.c; r._mesPlanilha['Mês Aprovação'] = o.__mp.a; }
+                        else { delete r._mesPlanilha['Mês Aprovação']; delete r._mesPlanilha['Mês Cadastro']; }
+                    }
+                    delete r._analiseSfOrig;
                 }
+                delete r._analiseSf; delete r._semAnaliseSf;
                 fica.push(r);
             });
             return fica;
@@ -5206,7 +5223,9 @@
             if (!sf.length) { dataset = base; aplicarAnalisesManuais(dataset); separarAnalisesExcluidas(); return; }
             // Planilha por nome do cliente (nome inteiro; senão os 2 primeiros nomes, se for único).
             const porNome = {}, por2 = {};
-            base.forEach(r => {
+            const noPeriodoSf = r => { const d = parseDate(r['Data Cadastro']); return !!d && isoLocal(d) >= inicio; };
+            const basePeriodo = base.filter(noPeriodoSf);
+            basePeriodo.forEach(r => {
                 const k = chaveClienteAnalise(r.Cliente);
                 if (!k) return;
                 (porNome[k] = porNome[k] || []).push(r);
@@ -5224,17 +5243,17 @@
                 const k2 = k.split(' ').slice(0, 2).join(' ');
                 const naPlanilha = porNome[k] || (por2[k2] && por2[k2].length === 1 && k2.includes(' ') ? por2[k2] : null);
                 const aprovada = ehAnaliseSfAprovada(a.Status);
-                if (naPlanilha) {
-                    const r = maisRecente(naPlanilha);
+                const livres = naPlanilha && naPlanilha.filter(r => !r._analiseSf);
+                if (livres && livres.length) {
+                    const r = maisRecente(livres);
                     Object.defineProperty(r, '_analiseSf', { value: a, enumerable: false, configurable: true, writable: true });
-                    if (aprovada && !isAprovado(r['Situação - Analise'])) {
-                        const orig = {}; ANALISE_SF_CAMPOS.forEach(c => { orig[c] = r[c]; });
-                        Object.defineProperty(r, '_analiseSfOrig', { value: orig, enumerable: false, configurable: true, writable: true });
-                        r['Situação - Analise'] = 'Aprovado';
-                        r['Data Aprovação'] = br(a['Aprovado em'] || a['Criado em']);
-                        r['Mês Aprovação'] = mesDe(a['Aprovado em'] || a['Criado em']);
-                        if (r._mesPlanilha) delete r._mesPlanilha['Mês Aprovação'];
-                    }
+                    guardarOrigAnaliseSf(r);
+                    r['Data Cadastro'] = br(a['Criado em']);
+                    r['Mês Cadastro'] = mesDe(a['Criado em']);
+                    r['Situação - Analise'] = aprovada ? 'Aprovado' : (ehAnaliseSfReprovada(a.Status) ? 'Reprovado' : 'Em Análise');
+                    r['Data Aprovação'] = aprovada ? br(a['Aprovado em'] || a['Criado em']) : '';
+                    r['Mês Aprovação'] = aprovada ? mesDe(a['Aprovado em'] || a['Criado em']) : '';
+                    if (r._mesPlanilha) { delete r._mesPlanilha['Mês Aprovação']; delete r._mesPlanilha['Mês Cadastro']; }
                     return;
                 }
                 const row = {
@@ -5256,6 +5275,14 @@
                 Object.defineProperty(row, '_analiseSfNova', { value: true, enumerable: false, configurable: true, writable: true });
                 Object.defineProperty(row, '_analiseSf', { value: a, enumerable: false, configurable: true, writable: true });
                 novas.push(row);
+            });
+            // Planilha do período do Salesforce sem par no Salesforce: deixa de ser análise.
+            basePeriodo.forEach(r => {
+                if (r._analiseSf) return;
+                guardarOrigAnaliseSf(r);
+                ANALISE_SF_CAMPOS.forEach(c => { r[c] = ''; });
+                if (r._mesPlanilha) { r._mesPlanilha['Mês Cadastro'] = ''; r._mesPlanilha['Mês Aprovação'] = ''; }
+                Object.defineProperty(r, '_semAnaliseSf', { value: true, enumerable: false, configurable: true, writable: true });
             });
             if (novas.length) { aplicarNomesEquipesOrganograma(novas); alinharMesesComerciaisPorData(novas); }
             dataset = base.concat(novas);
@@ -5292,11 +5319,9 @@
                 // Linha da planilha que já foi "só Salesforce" antes: herda o que foi marcado nela.
                 const m = analisesManual[chave] || (r._analiseSf && analisesManual['SF-' + r._analiseSf.FID]);
                 if (r._analiseManual) delete r._analiseManual;
-                if (!m || !m.st) return;
-                if (!r._analiseSfOrig) {
-                    const orig = {}; ANALISE_SF_CAMPOS.forEach(c => { orig[c] = r[c]; });
-                    Object.defineProperty(r, '_analiseSfOrig', { value: orig, enumerable: false, configurable: true, writable: true });
-                }
+                if (!m || !m.st || r._semAnaliseSf) return;
+                guardarOrigAnaliseSf(r);
+                Object.defineProperty(r, '_situacaoAntesManual', { value: r['Situação - Analise'], enumerable: false, configurable: true, writable: true });
                 Object.defineProperty(r, '_analiseManual', { value: m, enumerable: false, configurable: true, writable: true });
                 const jaAprovado = isAprovado(r['Situação - Analise']) && r['Data Aprovação'];
                 r['Situação - Analise'] = m.st;
