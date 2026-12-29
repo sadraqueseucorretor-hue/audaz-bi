@@ -99,6 +99,11 @@
                         Metas de gerentes e corretores
                     </button>
 
+                    <button onclick="abrirAcompanhamentoAnalises()" id="btnAnalises" class="w-full mt-2 py-2 px-3 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-slate-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 border border-slate-700 transition duration-150">
+                        <i class="fa-solid fa-file-signature text-sky-400"></i>
+                        Acompanhamento de análises
+                    </button>
+
                     <button onclick="abrirIntegracao()" id="btnIntegracao" class="diretor-locked w-full mt-2 py-2 px-3 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-slate-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 border border-slate-700 transition duration-150" disabled>
                         <i class="fa-solid fa-cloud-arrow-down text-sky-400"></i>
                         Integração Salesforce
@@ -2021,14 +2026,15 @@
 
     <!-- Lógica do BI separada do documento para facilitar manutenção. -->
     <script src="./audaz-bi-core.js?v=presenca-20261228"></script>
-    <script src="./audaz-bi-data.js?v=analises-status-20261229"></script>
-    <script src="./audaz-bi-filters.js?v=analises-sf-20261229"></script>
+    <script src="./audaz-bi-data.js?v=analises-painel-20261229"></script>
+    <script src="./audaz-bi-filters.js?v=analises-painel-20261229"></script>
     <script src="./audaz-bi-analytics.js?v=gerente-cofre-20261218"></script>
     <script src="./audaz-bi-visao.js?v=gerente-cofre-20261218"></script>
     <script src="./audaz-bi-gerente.js?v=gerente-cofre-20261218"></script>
-    <script src="./audaz-bi-integracao.js?v=analises-status-20261229"></script>
+    <script src="./audaz-bi-analises.js?v=analises-painel-20261229"></script>
+    <script src="./audaz-bi-integracao.js?v=analises-painel-20261229"></script>
     <script src="./audaz-bi-presenca.js?v=presenca-20261228b"></script>
-    <script src="./audaz-bi-calendar.js?v=analises-status-20261229"></script>
+    <script src="./audaz-bi-calendar.js?v=analises-painel-20261229"></script>
     <script src="./audaz-bi-notas.js?v=notas-20261031b"></script>
     <script src="./audaz-bi-calc.js?v=calc-20261031"></script>
     <script src="./audaz-bi-lousa.js?v=lousa-20261104e"></script>
