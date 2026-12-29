@@ -131,7 +131,7 @@
                 const cabDia = dia !== diaAnterior ? `<div class="sticky top-0 z-[1] bg-slate-900/95 backdrop-blur pt-3 pb-1 text-[11px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-800 mb-2"><i class="fa-regular fa-calendar mr-1"></i>Análise em ${esc(dia || 'sem data')}</div>` : '';
                 diaAnterior = dia;
                 const info = (rot, val, cls) => val ? `<div><span class="text-slate-500">${rot}:</span> <span class="${cls || 'text-slate-200'}">${esc(val)}</span></div>` : '';
-                const manual = r._analiseManual ? `<span class="text-[10px] text-amber-300/90"><i class="fa-solid fa-pen mr-1"></i>Alterado no BI${r._analiseSfOrig && r._analiseSfOrig['Situação - Analise'] ? ` (era ${esc(r._analiseSfOrig['Situação - Analise'])})` : ''}</span>` : '';
+                const manual = r._analiseManual ? `<span class="text-[10px] text-amber-300/90"><i class="fa-solid fa-pen mr-1"></i>Alterado no BI${r._situacaoAntesManual ? ` (era ${esc(r._situacaoAntesManual)})` : ''}</span>` : '';
                 const editor = diretor && r._chaveAnalise ? `<select onchange="anAlterarStatus('${encodeURIComponent(r._chaveAnalise)}', this.value)" title="Alterar o status desta análise" class="bg-slate-950 border border-slate-600 rounded-lg px-2 py-1 text-[11px] text-slate-100">
                         ${[['', 'Automático'], ...STATUS_ANALISE_MANUAL.map(x => [x, x])].map(([v, t]) => `<option value="${esc(v)}"${(r._analiseManual ? r._analiseManual.st : '') === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}
                     </select>` : '';
