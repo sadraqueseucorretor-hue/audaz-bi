@@ -4061,6 +4061,7 @@
             // Lê as configurações compartilhadas do banco e abre o painel.
             startProspeccaoSync();
             startAgendaSfSync();
+            startAnalisesSfSync();
             startAgendaConfereSync();
             startCloudSync().then(function () {
                 if (!appBooted) { appBooted = true; bootApp(); }
@@ -4576,8 +4577,9 @@
             });
             padronizarNomesCadastro(novoDataset);
 
-            const mudou = JSON.stringify(novoDataset) !== JSON.stringify(dataset);
+            const mudou = JSON.stringify(novoDataset) !== JSON.stringify(desfazerAnalisesSalesforce(dataset));
             dataset = novoDataset;
+            aplicarAnalisesSalesforce(); // análises do Salesforce por cima da planilha (sem mudar a planilha)
             isMockDataActive = false;
             if (mudou) {
                 populateDynamicFilters();
@@ -5038,6 +5040,209 @@
                 reader.onerror = () => { showToast('Não foi possível ler esse arquivo.', true); resolve(null); };
                 reader.readAsArrayBuffer(file);
             })).catch(() => { showToast('Não deu pra carregar o leitor de Excel (sem internet?).', true); return null; });
+        }
+
+        // ====== ANÁLISES DO SALESFORCE (29/12/2026) ======
+        // Relatório "ACOMPANHAMENTO DE PROCESSO" (Avaliações de crédito full), puxado pelo robô a cada
+        // 5 min. COMPLEMENTA a planilha principal (não substitui), a partir do mês comercial de
+        // Dezembro/2026 (decisão do diretor em 29/12/2026):
+        //   • cliente que já está na planilha → não conta de novo; se o Salesforce diz "Análise
+        //     aprovada" e a planilha ainda não diz Aprovado, a linha passa a Aprovado (data de aprovação
+        //     = dia em que o robô viu a aprovação; na 1ª importação, a data de criação);
+        //   • cliente que NÃO está na planilha → entra como análise nova (ID SF-<FID>), Construtora
+        //     DIRECIONAL, e conta como aprovação quando estiver aprovada.
+        // A planilha nunca é alterada e nada dela é rebaixado (Aprovado na planilha continua Aprovado).
+        // Nuvem: prospeccao/analises-salesforce = { linhas: { FID: linha } } — SEM CPF, telefone,
+        // e-mail, renda ou justificativa (o doc é de leitura pública como o resto de prospeccao/).
+        let analisesSalesforce = {};
+        try { const v = JSON.parse(localStorage.getItem(`${appId}-analises-salesforce`) || '{}'); if (v && typeof v === 'object') analisesSalesforce = v; } catch (e) {}
+        let analisesSfUnsub = null;
+        const docAnalisesSf = () => fbDb.collection('prospeccao').doc('analises-salesforce');
+        function inicioAnalisesSalesforce() {
+            const cfg = typeof getMesComercialConfig === 'function' ? getMesComercialConfig('Dezembro', 2026) : null;
+            return (cfg && cfg.inicio) || '2026-12-08';
+        }
+        const chaveClienteAnalise = n => stripDiacritics(String(n || '')).toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim();
+        const ehAnaliseSfAprovada = st => /aprovad/i.test(stripDiacritics(String(st || '')));
+        const ehAnaliseSfReprovada = st => /reprovad/i.test(stripDiacritics(String(st || '')));
+
+        function ehExcelAnalisesSf(matriz) {
+            const cab = (matriz || []).find(l => (l || []).some(c => stripDiacritics(String(c || '')).toLowerCase().trim() === 'status analise banco'));
+            return !!cab && cab.some(c => String(c || '').trim() === 'FID');
+        }
+
+        function applyAnalisesSalesforce(matriz) {
+            const chave = c => stripDiacritics(String(c || '')).toLowerCase().replace(/\s+/g, ' ').trim();
+            const iCab = matriz.findIndex(l => (l || []).some(c => chave(c) === 'status analise banco'));
+            if (iCab < 0) { showToast('Não achei a coluna "Status Análise Banco" nesse Excel.', true); return false; }
+            const cab = matriz[iCab].map(chave);
+            const pega = (l, nome) => { const i = cab.indexOf(nome); return i < 0 ? '' : l[i]; };
+            const inicio = inicioAnalisesSalesforce();
+            const hojeIso = isoDeData(new Date());
+            const primeiraVez = !Object.keys(analisesSalesforce).length;
+            const novas = {}, naoReconhecidos = new Set();
+            let antesDoInicio = 0, semData = 0;
+            matriz.slice(iCab + 1).forEach(l => {
+                const fidBruto = pega(l, 'fid');
+                const fid = String(typeof fidBruto === 'number' ? Math.round(fidBruto) : fidBruto || '').replace(/\D/g, '');
+                if (!fid) return; // total / rodapé
+                const criado = dataLeadCrm(pega(l, 'data de criacao'));
+                if (!criado) { semData++; return; }
+                if (isoDeData(criado) < inicio) { antesDoInicio++; return; }
+                const bruto = String(pega(l, 'corretor') || '').trim();
+                const map = mapearCorretorCrm(bruto);
+                if (bruto && !map.reconhecido) naoReconhecidos.add(map.nome);
+                const status = String(pega(l, 'status analise banco') || '').trim();
+                const anterior = analisesSalesforce[fid];
+                let aprovadoEm = '';
+                if (ehAnaliseSfAprovada(status)) {
+                    const col = dataLeadCrm(pega(l, 'data de aprovacao')) || dataLeadCrm(pega(l, 'data da aprovacao'));
+                    aprovadoEm = col ? isoDeData(col)
+                        : (anterior && anterior['Aprovado em']) || (primeiraVez ? isoDeData(criado) : hojeIso);
+                }
+                const op = /OP-\d+/i.exec(String(pega(l, 'oportunidade') || ''));
+                const valor = parseFloat(pega(l, 'valor estimado compra e venda')) || 0;
+                novas[fid] = {
+                    'FID': fid,
+                    'Oportunidade': op ? op[0].toUpperCase() : '',
+                    'Corretor': map.nome,
+                    'Cliente': String(pega(l, 'conta') || '').trim(),
+                    'Status': status,
+                    'Criado em': isoDeData(criado),
+                    'Aprovado em': aprovadoEm,
+                    'Empreendimento': String(pega(l, 'empreendimento') || '').trim(),
+                    'Correspondente': String(pega(l, 'correspondente') || '').replace(/\s+/g, ' ').trim(),
+                    'Ranking': String(pega(l, 'oportunidade: ranking') || '').replace(/[^\p{L}\s]/gu, '').trim(),
+                    'Valor estimado': valor
+                };
+            });
+            const ids = Object.keys(novas);
+            if (!ids.length) {
+                showToast(antesDoInicio ? `Nenhuma análise a partir de ${inicio.split('-').reverse().join('/')} (início de Dezembro) nesse Excel.` : 'Nenhuma análise (FID) nesse Excel.', true);
+                return false;
+            }
+            Object.assign(analisesSalesforce, novas);
+            saveLocalSetting(`${appId}-analises-salesforce`, JSON.stringify(analisesSalesforce));
+            enviarAnalisesSfNuvem(novas);
+            if (typeof applyFilters === 'function' && appBooted) applyFilters();
+            const apr = ids.filter(id => ehAnaliseSfAprovada(novas[id].Status)).length;
+            showToast(`Análises do Salesforce: ${ids.length} lidas (${apr} aprovadas)${naoReconhecidos.size ? ` · corretores não reconhecidos: ${[...naoReconhecidos].join(', ')}` : ''}.`);
+            return true;
+        }
+
+        function enviarAnalisesSfNuvem(parcial) {
+            if (!fbDb || !isDiretor) return false;
+            docAnalisesSf().set({ tipo: 'analises-salesforce', linhas: parcial, _updatedAt: Date.now() }, { merge: true })
+                .catch(err => { console.warn('Análises Salesforce (nuvem):', err); showToast('Não foi possível salvar as análises na nuvem — ficaram neste navegador.', true); });
+            return true;
+        }
+
+        function startAnalisesSfSync() {
+            if (!fbDb || analisesSfUnsub) return;
+            analisesSfUnsub = docAnalisesSf().onSnapshot(snap => {
+                if (snap.metadata && snap.metadata.fromCache && !snap.exists) return;
+                const linhas = (snap.exists && snap.data() && snap.data().linhas) || {};
+                const juntas = Object.assign({}, analisesSalesforce, linhas);
+                if (JSON.stringify(juntas) === JSON.stringify(analisesSalesforce)) return;
+                analisesSalesforce = juntas;
+                saveLocalSetting(`${appId}-analises-salesforce`, JSON.stringify(analisesSalesforce));
+                if (typeof applyFilters === 'function' && appBooted) applyFilters();
+                if (appBooted && typeof integAvisarDadosNovos === 'function') integAvisarDadosNovos('análises');
+            }, err => { analisesSfUnsub = null; console.warn('Análises Salesforce (nuvem) leitura:', err); });
+        }
+
+        // Tira do dataset o que veio do Salesforce (linhas novas e aprovações sobrepostas), deixando
+        // exatamente o que a planilha disse. Usado antes de reaplicar e pra comparar com a planilha.
+        const ANALISE_SF_CAMPOS = ['Situação - Analise', 'Data Aprovação', 'Mês Aprovação'];
+        function desfazerAnalisesSalesforce(rows) {
+            const fica = [];
+            (rows || []).forEach(r => {
+                if (!r || r._analiseSfNova) return;
+                if (r._analiseSfOrig) {
+                    ANALISE_SF_CAMPOS.forEach(k => { if (r._analiseSfOrig[k] === undefined) delete r[k]; else r[k] = r._analiseSfOrig[k]; });
+                    if (r._mesPlanilha) delete r._mesPlanilha['Mês Aprovação'];
+                    delete r._analiseSfOrig; delete r._analiseSf;
+                }
+                fica.push(r);
+            });
+            return fica;
+        }
+
+        function aplicarAnalisesSalesforce() {
+            if (!Array.isArray(dataset) || isMockDataActive) return;
+            const base = desfazerAnalisesSalesforce(dataset);
+            const inicio = inicioAnalisesSalesforce();
+            // 1 análise por cliente: várias avaliações do mesmo cliente (correspondentes diferentes)
+            // viram uma — vale a aprovada, senão a em andamento, senão a reprovada; data = a 1ª criação.
+            const peso = r => ehAnaliseSfAprovada(r.Status) ? 3 : (ehAnaliseSfReprovada(r.Status) ? 1 : 2);
+            const porCliente = {};
+            Object.values(analisesSalesforce || {}).forEach(r => {
+                if (!r || String(r['Criado em'] || '') < inicio) return;
+                const k = chaveClienteAnalise(r.Cliente);
+                if (!k) return;
+                const a = porCliente[k];
+                if (!a) { porCliente[k] = Object.assign({}, r); return; }
+                const criado = [a['Criado em'], r['Criado em']].sort()[0];
+                if (peso(r) > peso(a) || (peso(r) === peso(a) && String(r['Aprovado em'] || '') > String(a['Aprovado em'] || ''))) porCliente[k] = Object.assign({}, r);
+                porCliente[k]['Criado em'] = criado;
+            });
+            const sf = Object.values(porCliente);
+            if (!sf.length) { dataset = base; return; }
+            // Planilha por nome do cliente (nome inteiro; senão os 2 primeiros nomes, se for único).
+            const porNome = {}, por2 = {};
+            base.forEach(r => {
+                const k = chaveClienteAnalise(r.Cliente);
+                if (!k) return;
+                (porNome[k] = porNome[k] || []).push(r);
+                const k2 = k.split(' ').slice(0, 2).join(' ');
+                (por2[k2] = por2[k2] || []).push(r);
+            });
+            const maisRecente = lista => lista.slice().sort((a, b) => ((parseDate(b['Data Cadastro']) || 0) - (parseDate(a['Data Cadastro']) || 0)))[0];
+            const equipeDe = {};
+            base.forEach(r => { if (r.Corretor && r.Equipe) { const d = parseDate(r['Data Cadastro']) || 0; if (!equipeDe[r.Corretor] || d >= equipeDe[r.Corretor].d) equipeDe[r.Corretor] = { d, e: r.Equipe }; } });
+            const br = iso => iso ? iso.split('-').reverse().join('/') : '';
+            const mesDe = iso => { const d = parseDate(iso); if (!d) return ''; const m = mesComercialDaData(d); return `${getMesName(m.idx + 1).toLowerCase()}/${m.ano}`; };
+            const novas = [];
+            sf.forEach(a => {
+                const k = chaveClienteAnalise(a.Cliente);
+                const k2 = k.split(' ').slice(0, 2).join(' ');
+                const naPlanilha = porNome[k] || (por2[k2] && por2[k2].length === 1 && k2.includes(' ') ? por2[k2] : null);
+                const aprovada = ehAnaliseSfAprovada(a.Status);
+                if (naPlanilha) {
+                    const r = maisRecente(naPlanilha);
+                    Object.defineProperty(r, '_analiseSf', { value: a, enumerable: false, configurable: true, writable: true });
+                    if (aprovada && !isAprovado(r['Situação - Analise'])) {
+                        const orig = {}; ANALISE_SF_CAMPOS.forEach(c => { orig[c] = r[c]; });
+                        Object.defineProperty(r, '_analiseSfOrig', { value: orig, enumerable: false, configurable: true, writable: true });
+                        r['Situação - Analise'] = 'Aprovado';
+                        r['Data Aprovação'] = br(a['Aprovado em'] || a['Criado em']);
+                        r['Mês Aprovação'] = mesDe(a['Aprovado em'] || a['Criado em']);
+                        if (r._mesPlanilha) delete r._mesPlanilha['Mês Aprovação'];
+                    }
+                    return;
+                }
+                const row = {
+                    'ID': 'SF-' + a.FID,
+                    'Data Cadastro': br(a['Criado em']),
+                    'Mês Cadastro': mesDe(a['Criado em']),
+                    'Corretor': a.Corretor,
+                    'Equipe': (equipeDe[a.Corretor] && equipeDe[a.Corretor].e) || '',
+                    'Cliente': a.Cliente,
+                    'Construtora': 'DIRECIONAL',
+                    'Empreendimento': String(a.Empreendimento || '').toLocaleUpperCase('pt-BR'),
+                    'Data Aprovação': aprovada ? br(a['Aprovado em'] || a['Criado em']) : '',
+                    'Mês Aprovação': aprovada ? mesDe(a['Aprovado em'] || a['Criado em']) : '',
+                    'Situação - Analise': aprovada ? 'Aprovado' : (ehAnaliseSfReprovada(a.Status) ? 'Reprovado' : 'Em Análise'),
+                    'Data Ganho': '', 'Mês Ganho': '', 'Ganho': '', 'Situação - Ganho': '',
+                    'VGV': 0,
+                    'Origem': 'Salesforce'
+                };
+                Object.defineProperty(row, '_analiseSfNova', { value: true, enumerable: false, configurable: true, writable: true });
+                Object.defineProperty(row, '_analiseSf', { value: a, enumerable: false, configurable: true, writable: true });
+                novas.push(row);
+            });
+            if (novas.length) { aplicarNomesEquipesOrganograma(novas); alinharMesesComerciaisPorData(novas); }
+            dataset = base.concat(novas);
         }
 
         function updateSyncStatusUI(status) {
