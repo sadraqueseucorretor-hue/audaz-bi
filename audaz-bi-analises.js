@@ -159,6 +159,7 @@
                         ${a && a['Valor estimado'] ? info('Valor estimado', formatCurrency(a['Valor estimado'])) : ''}
                     </div>
                     ${manual ? `<div class="mt-1">${manual}</div>` : ''}
+                    ${!r._analiseManual && r._manualDescartado ? `<div class="mt-1 text-[10px] text-sky-300"><i class="fa-solid fa-rotate mr-1"></i>Atualizado pelo Salesforce (você tinha marcado "${esc(r._manualDescartado)}")</div>` : ''}
                     ${diretor && r._chaveAnalise ? anNotaHtml(r, esc) : ''}
                     ${obs ? `<div class="mt-2 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2"><div class="text-[10px] font-black uppercase tracking-wider text-amber-300/90 mb-1"><i class="fa-solid fa-comment-dots mr-1"></i>Observação do banco</div><div class="text-[12px] text-slate-200 leading-relaxed whitespace-pre-wrap break-words">${esc(obs)}</div></div>`
                         : (a && diretor ? '<div class="mt-2 text-[10px] text-slate-600"><i class="fa-regular fa-comment mr-1"></i>Sem observação do banco.</div>' : '')}
