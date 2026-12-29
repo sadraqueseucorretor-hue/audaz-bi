@@ -4047,6 +4047,7 @@
                             else if (activeView === 'organograma') renderOrganograma();
                         }
                         iniciarContatosNuvem(user);
+                        startAnalisesObsSync(user);
                         if (typeof iniciarDadosCorretoresNuvem === 'function') iniciarDadosCorretoresNuvem(user);
                         startProspeccaoSync();
                         if (user) migrarProspeccaoLegado();
@@ -4062,6 +4063,7 @@
             startProspeccaoSync();
             startAgendaSfSync();
             startAnalisesSfSync();
+            startAnalisesManualSync();
             startAgendaConfereSync();
             startCloudSync().then(function () {
                 if (!appBooted) { appBooted = true; bootApp(); }
@@ -5080,7 +5082,7 @@
             const inicio = inicioAnalisesSalesforce();
             const hojeIso = isoDeData(new Date());
             const primeiraVez = !Object.keys(analisesSalesforce).length;
-            const novas = {}, naoReconhecidos = new Set();
+            const novas = {}, naoReconhecidos = new Set(), obsNovas = {};
             let antesDoInicio = 0, semData = 0;
             matriz.slice(iCab + 1).forEach(l => {
                 const fidBruto = pega(l, 'fid');
@@ -5102,6 +5104,8 @@
                 }
                 const op = /OP-\d+/i.exec(String(pega(l, 'oportunidade') || ''));
                 const valor = parseFloat(pega(l, 'valor estimado compra e venda')) || 0;
+                const just = String(pega(l, 'justificativa') || '').replace(/\s+/g, ' ').trim().slice(0, 1500);
+                if (just && just !== analisesObs[fid]) obsNovas[fid] = just;
                 novas[fid] = {
                     'FID': fid,
                     'Oportunidade': op ? op[0].toUpperCase() : '',
@@ -5124,6 +5128,11 @@
             Object.assign(analisesSalesforce, novas);
             saveLocalSetting(`${appId}-analises-salesforce`, JSON.stringify(analisesSalesforce));
             enviarAnalisesSfNuvem(novas);
+            // Observação do banco vai pro privado/ (só diretor lê) — não pro doc público.
+            if (Object.keys(obsNovas).length) {
+                Object.assign(analisesObs, obsNovas);
+                if (fbDb && isDiretor) docAnalisesObs().set({ obs: obsNovas, _updatedAt: Date.now() }, { merge: true }).catch(err => console.warn('Observações das análises (nuvem):', err));
+            }
             if (typeof applyFilters === 'function' && appBooted) applyFilters();
             const apr = ids.filter(id => ehAnaliseSfAprovada(novas[id].Status)).length;
             showToast(`Análises do Salesforce: ${ids.length} lidas (${apr} aprovadas)${naoReconhecidos.size ? ` · corretores não reconhecidos: ${[...naoReconhecidos].join(', ')}` : ''}.`);
@@ -5187,7 +5196,7 @@
                 porCliente[k]['Criado em'] = criado;
             });
             const sf = Object.values(porCliente);
-            if (!sf.length) { dataset = base; return; }
+            if (!sf.length) { dataset = base; aplicarAnalisesManuais(dataset); return; }
             // Planilha por nome do cliente (nome inteiro; senão os 2 primeiros nomes, se for único).
             const porNome = {}, por2 = {};
             base.forEach(r => {
@@ -5243,6 +5252,84 @@
             });
             if (novas.length) { aplicarNomesEquipesOrganograma(novas); alinharMesesComerciaisPorData(novas); }
             dataset = base.concat(novas);
+            aplicarAnalisesManuais(dataset);
+        }
+
+        // ---- Status da análise alterado pelo diretor no BI (29/12/2026) ----
+        // Ex.: cliente Pendente → "Aprovado" ou "Aprovado Pendente" (os dois contam como aprovação,
+        // porque começam com "Aprovado"). Vale por cima da planilha e do Salesforce, sem mudar nenhum
+        // dos dois; "Automático" desfaz. Chave: PL-<ID da planilha> ou SF-<FID> (cliente só no
+        // Salesforce). Data da aprovação = dia em que o diretor marcou (se a linha não tinha).
+        // Nuvem: prospeccao/analises-manual { marcas: { chave: { st, em } } } — leitura pública (o
+        // gerente pelo link vê os mesmos números), escrita só com login de diretor.
+        // Observação do banco (Justificativa do Salesforce): privado/analises-obs { obs: { FID: texto } }.
+        const STATUS_ANALISE_MANUAL = ['Aprovado', 'Aprovado Pendente', 'Pendente', 'Em Análise', 'Reprovado'];
+        let analisesManual = {}, analisesObs = {};
+        try { const v = JSON.parse(localStorage.getItem(`${appId}-analises-manual`) || '{}'); if (v && typeof v === 'object') analisesManual = v; } catch (e) {}
+        let analisesManualUnsub = null, analisesObsUnsub = null;
+        const docAnalisesManual = () => fbDb.collection('prospeccao').doc('analises-manual');
+        const docAnalisesObs = () => fbDb.collection('privado').doc('analises-obs');
+        function chaveAnalise(r) {
+            if (r._analiseSfNova && r._analiseSf) return 'SF-' + r._analiseSf.FID;
+            return r.ID ? 'PL-' + String(r.ID).trim() : '';
+        }
+        function aplicarAnalisesManuais(rows) {
+            const br = iso => iso ? iso.split('-').reverse().join('/') : '';
+            const mesDe = iso => { const d = parseDate(iso); if (!d) return ''; const m = mesComercialDaData(d); return `${getMesName(m.idx + 1).toLowerCase()}/${m.ano}`; };
+            (rows || []).forEach(r => {
+                if (!r) return;
+                const chave = chaveAnalise(r);
+                if (!chave) return;
+                Object.defineProperty(r, '_chaveAnalise', { value: chave, enumerable: false, configurable: true, writable: true });
+                // Linha da planilha que já foi "só Salesforce" antes: herda o que foi marcado nela.
+                const m = analisesManual[chave] || (r._analiseSf && analisesManual['SF-' + r._analiseSf.FID]);
+                if (r._analiseManual) delete r._analiseManual;
+                if (!m || !m.st) return;
+                if (!r._analiseSfOrig) {
+                    const orig = {}; ANALISE_SF_CAMPOS.forEach(c => { orig[c] = r[c]; });
+                    Object.defineProperty(r, '_analiseSfOrig', { value: orig, enumerable: false, configurable: true, writable: true });
+                }
+                Object.defineProperty(r, '_analiseManual', { value: m, enumerable: false, configurable: true, writable: true });
+                const jaAprovado = isAprovado(r['Situação - Analise']) && r['Data Aprovação'];
+                r['Situação - Analise'] = m.st;
+                if (isAprovado(m.st) && !jaAprovado) {
+                    const dia = String(m.em || '').slice(0, 10) || isoDeData(new Date());
+                    r['Data Aprovação'] = br(dia);
+                    r['Mês Aprovação'] = mesDe(dia);
+                    if (r._mesPlanilha) delete r._mesPlanilha['Mês Aprovação'];
+                }
+            });
+        }
+        function definirStatusAnalise(chave, st) {
+            if (!isDiretor) { showToast('Entre como diretor pra alterar o status da análise.', true); return false; }
+            if (st) analisesManual[chave] = { st, em: isoDeData(new Date()) }; else delete analisesManual[chave];
+            saveLocalSetting(`${appId}-analises-manual`, JSON.stringify(analisesManual));
+            if (fbDb) docAnalisesManual().set({ marcas: { [chave]: st ? analisesManual[chave] : firebase.firestore.FieldValue.delete() }, _updatedAt: Date.now() }, { merge: true })
+                .catch(err => { console.warn('Status da análise (nuvem):', err); showToast('Não foi possível salvar na nuvem — ficou neste navegador.', true); });
+            if (typeof applyFilters === 'function' && appBooted) applyFilters();
+            return true;
+        }
+        function startAnalisesManualSync() {
+            if (!fbDb || analisesManualUnsub) return;
+            analisesManualUnsub = docAnalisesManual().onSnapshot(snap => {
+                if (snap.metadata && snap.metadata.fromCache && !snap.exists) return;
+                const marcas = (snap.exists && snap.data() && snap.data().marcas) || {};
+                if (JSON.stringify(marcas) === JSON.stringify(analisesManual)) return;
+                analisesManual = marcas;
+                saveLocalSetting(`${appId}-analises-manual`, JSON.stringify(analisesManual));
+                if (typeof applyFilters === 'function' && appBooted) applyFilters();
+            }, err => { analisesManualUnsub = null; console.warn('Status manual das análises:', err); });
+        }
+        function startAnalisesObsSync(user) {
+            if (!user) { if (analisesObsUnsub) { analisesObsUnsub(); analisesObsUnsub = null; } analisesObs = {}; return; }
+            if (!fbDb || analisesObsUnsub) return;
+            analisesObsUnsub = docAnalisesObs().onSnapshot(snap => {
+                analisesObs = (snap.exists && snap.data() && snap.data().obs) || {};
+            }, err => { analisesObsUnsub = null; console.warn('Observações das análises:', err); });
+        }
+        function obsAnalise(r) {
+            const a = r && r._analiseSf;
+            return (a && analisesObs[a.FID]) || '';
         }
 
         function updateSyncStatusUI(status) {
