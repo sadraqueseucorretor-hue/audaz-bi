@@ -113,7 +113,15 @@
                 && (!q || stripDiacritics([r.Cliente, r.Corretor, r.Equipe, r.Empreendimento, r.ID, diretor && notaAnalise(r) ? notaAnalise(r).txt : '', r._analiseSf && r._analiseSf.Correspondente, r._analiseSf && r._analiseSf.FID, r._analiseSf && r._analiseSf.Oportunidade].join(' ')).toLowerCase().includes(q)))
                 .sort((a, b) => (dt(b['Data Cadastro']) - dt(a['Data Cadastro'])) || String(a.Cliente || '').localeCompare(String(b.Cliente || ''), 'pt-BR'));
 
-            if (!linhas.length) { lista.innerHTML = '<p class="text-center text-sm text-slate-500 py-10">Nenhuma análise com esses filtros.</p>'; return; }
+            // Excluídas pelo diretor (todas, não só do mês) — com botão Restaurar.
+            const excl = diretor && typeof analisesExcluidasLinhas !== 'undefined' ? analisesExcluidasLinhas.filter(r => r._chaveAnalise) : [];
+            const exclHtml = excl.length ? `<details class="mt-4 rounded-xl border border-rose-500/20 bg-rose-500/5 p-3"${anExclAberto ? ' open' : ''} ontoggle="anExclAberto=this.open">
+                    <summary class="cursor-pointer text-[11px] font-black uppercase tracking-wider text-rose-300"><i class="fa-solid fa-trash-can mr-1"></i>Excluídas do BI (${excl.length})</summary>
+                    <div class="mt-2 flex flex-col gap-1.5">${excl.map(r => `<div class="flex items-center justify-between gap-2 rounded-lg bg-slate-950/50 border border-slate-800 px-2.5 py-1.5">
+                        <div class="min-w-0 text-[12px]"><span class="font-bold text-slate-200">${esc(String(r.Cliente || '-').trim())}</span> <span class="text-slate-500">· ${esc(r.Corretor || '-')} · ${esc(r['Data Cadastro'] || '')}</span></div>
+                        <button onclick="anRestaurar('${encodeURIComponent(r._chaveAnalise)}')" class="shrink-0 text-[11px] font-bold rounded-lg px-2.5 py-1 bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25"><i class="fa-solid fa-rotate-left mr-1"></i>Restaurar</button>
+                    </div>`).join('')}</div></details>` : '';
+            if (!linhas.length) { lista.innerHTML = '<p class="text-center text-sm text-slate-500 py-10">Nenhuma análise com esses filtros.</p>' + exclHtml; return; }
             let diaAnterior = null;
             lista.innerHTML = linhas.map(r => {
                 const g = anGrupo(r), G = AN_GRUPOS[g], a = r._analiseSf;
@@ -139,6 +147,7 @@
                         <div class="flex flex-wrap items-center gap-2">
                             ${op ? `<a href="${anLinkOp(op)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 text-[11px] font-bold rounded-lg px-2.5 py-1 bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25"><i class="fa-solid fa-arrow-up-right-from-square"></i>Abrir ${esc(op)}</a>` : ''}
                             ${editor}
+                            ${diretor && r._chaveAnalise ? `<button onclick="anExcluir('${encodeURIComponent(r._chaveAnalise)}', ${esc(JSON.stringify(String(r.Cliente || '').trim()))})" title="Excluir do BI (só diretor; dá pra restaurar)" class="h-7 w-7 rounded-lg border border-rose-500/30 text-rose-400 hover:bg-rose-500/15 hover:text-rose-300 transition"><i class="fa-solid fa-trash-can text-[11px]"></i></button>` : ''}
                         </div>
                     </div>
                     <div class="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-0.5 text-[11px]">
@@ -154,7 +163,20 @@
                     ${obs ? `<div class="mt-2 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2"><div class="text-[10px] font-black uppercase tracking-wider text-amber-300/90 mb-1"><i class="fa-solid fa-comment-dots mr-1"></i>Observação do banco</div><div class="text-[12px] text-slate-200 leading-relaxed whitespace-pre-wrap break-words">${esc(obs)}</div></div>`
                         : (a && diretor ? '<div class="mt-2 text-[10px] text-slate-600"><i class="fa-regular fa-comment mr-1"></i>Sem observação do banco.</div>' : '')}
                 </div>`;
-            }).join('');
+            }).join('') + exclHtml;
+        }
+
+        let anExclAberto = false;
+        function anExcluir(chaveEnc, cliente) {
+            if (!confirm(`Excluir a análise de ${cliente || 'este cliente'} do BI?\n\nEla sai de todos os números (análises, cadastros, ranking). Dá pra restaurar depois em "Excluídas do BI", no fim desta lista.`)) return;
+            if (!excluirAnalise(decodeURIComponent(chaveEnc), true)) return;
+            anRender();
+            showToast('Análise excluída do BI.');
+        }
+        function anRestaurar(chaveEnc) {
+            if (!excluirAnalise(decodeURIComponent(chaveEnc), false)) return;
+            anRender();
+            showToast('Análise restaurada.');
         }
 
         // Observação do diretor: mostra o texto salvo; "Editar" abre a caixa (Salvar / Cancelar).
