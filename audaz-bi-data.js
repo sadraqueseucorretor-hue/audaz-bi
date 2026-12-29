@@ -4583,9 +4583,16 @@
             });
             padronizarNomesCadastro(novoDataset);
 
-            const mudou = JSON.stringify(novoDataset) !== JSON.stringify(desfazerAnalisesSalesforce(dataset));
-            if (typeof zerarAnalisesExcluidas === 'function') zerarAnalisesExcluidas();
-            dataset = novoDataset;
+            // Compara com a planilha "pura" (sem Salesforce, com as excluídas de volta; ordem não importa).
+            // BUG 29/12/2026: desfazer devolvia as linhas ATUAIS ao estado da planilha e, sem mudança, o
+            // painel não era recalculado — a lista do mês voltava a mostrar as análises da planilha.
+            // Agora: sem mudança, o Salesforce é reaplicado nas MESMAS linhas (o painel segue certo).
+            const assinatura = rows => rows.map(r => JSON.stringify(r)).sort().join('\n');
+            const mudou = assinatura(novoDataset) !== assinatura(desfazerAnalisesSalesforce(dataset.concat(analisesExcluidasLinhas)));
+            if (mudou) {
+                if (typeof zerarAnalisesExcluidas === 'function') zerarAnalisesExcluidas();
+                dataset = novoDataset;
+            }
             aplicarAnalisesSalesforce(); // análises do Salesforce por cima da planilha (sem mudar a planilha)
             isMockDataActive = false;
             if (mudou) {
