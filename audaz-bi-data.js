@@ -5175,6 +5175,16 @@
                     'Valor estimado': valor
                 };
                 if (ehAnaliseSfReprovada(status)) novas[fid].Sit = classificarJustificativaSf(just);
+                // MUDOU NO SALESFORCE (29/12/2026): status, categoria ou justificativa diferente do que
+                // já tínhamos → carimba mudouTs. Status marcado à mão no BI ANTES disso deixa de valer
+                // (volta ao automático), pra o BI seguir o que aconteceu depois no Salesforce.
+                if (anterior) {
+                    const mudou = String(anterior.Status || '') !== status
+                        || (anterior.Sit && novas[fid].Sit && anterior.Sit !== novas[fid].Sit)
+                        || (analisesObsCarregadas && just !== String(analisesObs[fid] || ''));
+                    if (mudou) novas[fid].mudouTs = Date.now();
+                    else if (anterior.mudouTs) novas[fid].mudouTs = anterior.mudouTs;
+                }
             });
             const ids = Object.keys(novas);
             if (!ids.length) {
@@ -5351,7 +5361,14 @@
                 // Linha da planilha que já foi "só Salesforce" antes: herda o que foi marcado nela.
                 const m = analisesManual[chave] || (r._chaveHerdada && analisesManual[r._chaveHerdada]);
                 if (r._analiseManual) delete r._analiseManual;
+                if (r._manualDescartado) delete r._manualDescartado;
                 if (!m || !m.st || r._semAnaliseSf) return;
+                // Salesforce mudou depois da marcação manual → a marcação não vale mais.
+                const tsMarca = m.emTs || (m.em ? Date.parse(m.em + 'T23:59:59') : 0);
+                if (r._analiseSf && r._analiseSf.mudouTs && r._analiseSf.mudouTs > tsMarca) {
+                    Object.defineProperty(r, '_manualDescartado', { value: m.st, enumerable: false, configurable: true, writable: true });
+                    return;
+                }
                 guardarOrigAnaliseSf(r);
                 Object.defineProperty(r, '_situacaoAntesManual', { value: r['Situação - Analise'], enumerable: false, configurable: true, writable: true });
                 Object.defineProperty(r, '_analiseManual', { value: m, enumerable: false, configurable: true, writable: true });
@@ -5409,7 +5426,7 @@
             if (!isDiretor) { showToast('Entre como diretor pra alterar o status da análise.', true); return false; }
             migrarMarcaHerdada(chave);
             const ex = analisesManual[chave] && analisesManual[chave].ex ? { ex: true, exEm: analisesManual[chave].exEm } : null;
-            if (st) analisesManual[chave] = Object.assign({ st, em: isoDeData(new Date()) }, ex || {}); else if (ex) analisesManual[chave] = ex; else delete analisesManual[chave];
+            if (st) analisesManual[chave] = Object.assign({ st, em: isoDeData(new Date()), emTs: Date.now() }, ex || {}); else if (ex) analisesManual[chave] = ex; else delete analisesManual[chave];
             saveLocalSetting(`${appId}-analises-manual`, JSON.stringify(analisesManual));
             if (fbDb) docAnalisesManual().set({ marcas: { [chave]: st ? analisesManual[chave] : (ex ? { st: firebase.firestore.FieldValue.delete(), em: firebase.firestore.FieldValue.delete() } : firebase.firestore.FieldValue.delete()) }, _updatedAt: Date.now() }, { merge: true })
                 .catch(err => { console.warn('Status da análise (nuvem):', err); showToast('Não foi possível salvar na nuvem — ficou neste navegador.', true); });
