@@ -456,6 +456,8 @@ const CAL_METRICS = {
             const t = stripDiacritics(sitProd(r)).toLowerCase();
             if (isAprovado(sitProd(r)) || /^aprovad/.test(t)) return 'aprovado';
             if (/reprov|recus|negad/.test(t)) return 'reprovado';
+            // "Em Análise" é etapa própria (voltou pro banco / aguardando resultado) — não é pendência.
+            if (/^em anali/.test(t)) return 'em_analise';
             // BACEN e Restrição contam como Pendentes (regra do BI) — antes BACEN ficava fora dos cards
             // e Restrição caía em "Outros" (os cards não somavam o total).
             if (/pend|anali|condic|aguard|document|tratativa|bacen|restri|stand/.test(t)) return 'pendente';
@@ -464,6 +466,7 @@ const CAL_METRICS = {
         const STATUS_PROD = {
             venda: { nome: 'Vendas', icone: 'fa-handshake', cor: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
             aprovado: { nome: 'Aprovados', icone: 'fa-circle-check', cor: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
+            em_analise: { nome: 'Em análise', icone: 'fa-magnifying-glass', cor: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' },
             pendente: { nome: 'Pendentes', icone: 'fa-hourglass-half', cor: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
             reprovado: { nome: 'Reprovados', icone: 'fa-circle-xmark', cor: 'bg-rose-500/15 text-rose-300 border-rose-500/30' },
             bacen: { nome: 'BACEN', icone: 'fa-building-columns', cor: 'bg-orange-500/15 text-orange-300 border-orange-500/30' },
@@ -622,8 +625,8 @@ const CAL_METRICS = {
             // fechar com o total; Vendas some em Análises quando é 0, "Outros" só aparece se houver.
             const modoAgenda = baseS.length && baseS.every(ehAgendaProd);
             const modoAnalise = !modoAgenda && baseS.some(r => r._chaveAnalise || r._analiseSf);
-            const ksCard = (modoAgenda ? ['agendada', 'compareceu', 'nao_compareceu'] : ['venda', 'aprovado', 'pendente', 'reprovado', 'outro'])
-                .filter(k => contS[k] || modoAgenda || detailProdStatus === k || ['aprovado', 'pendente', 'reprovado'].includes(k) || (k === 'venda' && !modoAnalise));
+            const ksCard = (modoAgenda ? ['agendada', 'compareceu', 'nao_compareceu'] : ['venda', 'aprovado', 'em_analise', 'pendente', 'reprovado', 'outro'])
+                .filter(k => contS[k] || modoAgenda || detailProdStatus === k || ['aprovado', 'pendente', 'reprovado'].includes(k) || (k === 'venda' && !modoAnalise) || (k === 'em_analise' && modoAnalise));
             const resumo = `<div class="grid gap-2 mb-1" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">
                 ${ksCard.map(k => { const n = contS[k] || 0, ativo = detailProdStatus === k; return `<button type="button" onclick="filtrarDetailProdStatus('${k}')" aria-pressed="${ativo}" title="${ativo ? 'Mostrar todos' : 'Filtrar: ' + STATUS_PROD[k].nome}" class="text-left rounded-lg border ${STATUS_PROD[k].cor} px-2.5 py-1.5 flex items-center justify-between gap-2 transition ${ativo ? 'ring-2 ring-white/50' : (detailProdStatus ? 'opacity-50 hover:opacity-100' : 'hover:brightness-125')}"><span class="text-[10px] uppercase font-bold tracking-wider"><i class="fa-solid ${STATUS_PROD[k].icone} mr-1"></i>${STATUS_PROD[k].nome}</span><span class="text-lg font-black text-white leading-none">${n}</span></button>`; }).join('')}
             </div>${vgv > 0 ? `<div class="text-[11px] text-slate-400 mb-1">VGV do recorte: <b class="text-indigo-300">${formatCurrency(vgv)}</b></div>` : ''}`;
@@ -641,7 +644,7 @@ const CAL_METRICS = {
             });
         }
         // Faixa de cor à esquerda de cada linha (status num relance) e idade da análise pendente.
-        const FAIXA_PROD = { venda: 'border-l-emerald-500', aprovado: 'border-l-sky-500', pendente: 'border-l-amber-500', reprovado: 'border-l-rose-500', agendada: 'border-l-violet-500', compareceu: 'border-l-cyan-500', nao_compareceu: 'border-l-rose-500' };
+        const FAIXA_PROD = { venda: 'border-l-emerald-500', aprovado: 'border-l-sky-500', em_analise: 'border-l-indigo-400', pendente: 'border-l-amber-500', reprovado: 'border-l-rose-500', agendada: 'border-l-violet-500', compareceu: 'border-l-cyan-500', nao_compareceu: 'border-l-rose-500' };
         function idadeAnaliseHtml(r, k) {
             if (k !== 'pendente' || !r._chaveAnalise) return '';
             const d = parseDate(r['Data Cadastro']); if (!d) return '';
