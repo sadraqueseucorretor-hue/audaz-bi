@@ -433,6 +433,7 @@ const CAL_METRICS = {
             <th class="p-2">Datas</th>
             <th class="p-2">Situação</th>
             <th class="p-2 text-right pr-3">VGV</th>`;
+        const DETAIL_HEAD_SEM_VGV = DETAIL_HEAD_PADRAO.replace(/\s*<th class="p-2 text-right pr-3">VGV<\/th>/, '');
 
         // ===== Modo PRODUÇÃO (análises / aprovados / vendas / calendário / rankings) =====
         // Filtros combináveis por Status (Venda, Aprovado, Pendente, Reprovado, Outros) e por
@@ -455,8 +456,9 @@ const CAL_METRICS = {
             const t = stripDiacritics(sitProd(r)).toLowerCase();
             if (isAprovado(sitProd(r)) || /^aprovad/.test(t)) return 'aprovado';
             if (/reprov|recus|negad/.test(t)) return 'reprovado';
-            if (/bacen/.test(t)) return 'bacen';
-            if (/pend|anali|condic|aguard|document|tratativa/.test(t)) return 'pendente';
+            // BACEN e Restrição contam como Pendentes (regra do BI) — antes BACEN ficava fora dos cards
+            // e Restrição caía em "Outros" (os cards não somavam o total).
+            if (/pend|anali|condic|aguard|document|tratativa|bacen|restri|stand/.test(t)) return 'pendente';
             return 'outro';
         }
         const STATUS_PROD = {
@@ -616,8 +618,14 @@ const CAL_METRICS = {
 
             const vis = detailProdTodos.filter(r => passaBusca(r) && passaProdStatus(r) && passaProdConstrutora(r) && passaProdFiltros(r));
             const vgv = vis.reduce((a, r) => a + vgvNum(r), 0);
-            const resumo = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-1">
-                ${(vis.length && vis.every(ehAgendaProd) ? ['agendada', 'compareceu', 'nao_compareceu'] : ['venda', 'aprovado', 'pendente', 'reprovado']).map(k => { const n = vis.filter(r => statusProd(r) === k).length; return `<div class="rounded-lg border ${STATUS_PROD[k].cor} px-2.5 py-1"><div class="text-[9px] uppercase font-bold tracking-wider opacity-80"><i class="fa-solid ${STATUS_PROD[k].icone} mr-1"></i>${STATUS_PROD[k].nome}</div><div class="text-base font-black text-white leading-tight">${n}</div></div>`; }).join('')}
+            // Cards = filtro de status (clicar de novo limpa). Contam sem o filtro de status, pra soma
+            // fechar com o total; Vendas some em Análises quando é 0, "Outros" só aparece se houver.
+            const modoAgenda = baseS.length && baseS.every(ehAgendaProd);
+            const modoAnalise = !modoAgenda && baseS.some(r => r._chaveAnalise || r._analiseSf);
+            const ksCard = (modoAgenda ? ['agendada', 'compareceu', 'nao_compareceu'] : ['venda', 'aprovado', 'pendente', 'reprovado', 'outro'])
+                .filter(k => contS[k] || modoAgenda || detailProdStatus === k || ['aprovado', 'pendente', 'reprovado'].includes(k) || (k === 'venda' && !modoAnalise));
+            const resumo = `<div class="grid gap-2 mb-1" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">
+                ${ksCard.map(k => { const n = contS[k] || 0, ativo = detailProdStatus === k; return `<button type="button" onclick="filtrarDetailProdStatus('${k}')" aria-pressed="${ativo}" title="${ativo ? 'Mostrar todos' : 'Filtrar: ' + STATUS_PROD[k].nome}" class="text-left rounded-lg border ${STATUS_PROD[k].cor} px-2.5 py-1.5 flex items-center justify-between gap-2 transition ${ativo ? 'ring-2 ring-white/50' : (detailProdStatus ? 'opacity-50 hover:opacity-100' : 'hover:brightness-125')}"><span class="text-[10px] uppercase font-bold tracking-wider"><i class="fa-solid ${STATUS_PROD[k].icone} mr-1"></i>${STATUS_PROD[k].nome}</span><span class="text-lg font-black text-white leading-none">${n}</span></button>`; }).join('')}
             </div>${vgv > 0 ? `<div class="text-[11px] text-slate-400 mb-1">VGV do recorte: <b class="text-indigo-300">${formatCurrency(vgv)}</b></div>` : ''}`;
 
             const selStatus = detailFiltroSelect('Status', 'filtrarDetailProdStatus(this.value)', detailProdStatus, Object.keys(STATUS_PROD).filter(k => contS[k]).map(k => ({ k, rot: STATUS_PROD[k].nome, n: contS[k] })), baseS.length);
@@ -627,14 +635,32 @@ const CAL_METRICS = {
             const selConst = cks.length > 1 ? detailFiltroSelect('Construtora', 'filtrarDetailProdConstrutora(this.value)', detailProdConstrutora, cks.map(k => ({ k, rot: escDet(rotC[k]), n: contC[k] })), baseC.length, 'Todas') : '';
             detailFiltrosMontar(el, {
                 resumo,
-                selects: selStatus + selVisita + selVenda + selEtapa + selConst + seletores,
-                limpar,
+                selects: selVisita + selVenda + selEtapa + selConst + seletores,
+                limpar: (modoAnalise ? `<button type="button" onclick="alternarOrdemDetailProd()" class="df-toggle" title="Ordem da lista"><i class="fa-solid ${detailProdOrdem === 'cobranca' ? 'fa-triangle-exclamation text-amber-300' : 'fa-arrow-down-wide-short'} mr-1"></i>${detailProdOrdem === 'cobranca' ? 'Pendentes mais antigos 1º' : 'Mais recentes 1º'}</button>` : '') + limpar,
                 distribuicao: `${linha('Status', st)}${vit ? linha('Visita', vit) : ''}${ven ? linha('Venda', ven) : ''}${eks.length > 2 ? linha('Etapa', eta) : ''}${cks.length > 1 ? linha('Construtora', co) : ''}`
             });
         }
+        // Faixa de cor à esquerda de cada linha (status num relance) e idade da análise pendente.
+        const FAIXA_PROD = { venda: 'border-l-emerald-500', aprovado: 'border-l-sky-500', pendente: 'border-l-amber-500', reprovado: 'border-l-rose-500', agendada: 'border-l-violet-500', compareceu: 'border-l-cyan-500', nao_compareceu: 'border-l-rose-500' };
+        function idadeAnaliseHtml(r, k) {
+            if (k !== 'pendente' || !r._chaveAnalise) return '';
+            const d = parseDate(r['Data Cadastro']); if (!d) return '';
+            const dias = Math.max(0, Math.floor((Date.now() - d.getTime()) / 864e5));
+            const cor = dias > 15 ? 'text-rose-300' : dias > 7 ? 'text-amber-300' : 'text-slate-400';
+            return `<div class="text-[10px] font-semibold ${cor} mt-1" title="Dias desde a análise"><i class="fa-regular fa-clock mr-1"></i>há ${dias} dia${dias === 1 ? '' : 's'}</div>`;
+        }
+        // Ordem: mais recentes (padrão) ou "cobrança" — pendentes primeiro, os mais antigos em cima.
+        let detailProdOrdem = 'recentes';
+        function alternarOrdemDetailProd() { detailProdOrdem = detailProdOrdem === 'cobranca' ? 'recentes' : 'cobranca'; aplicarFiltrosDetailProd(); }
+        // Observação do banco recolhida em 2 linhas; "ver tudo" abre (por análise).
+        const detailObsAbertas = new Set();
+        function detailObsToggle(ke) { const k = decodeURIComponent(ke); if (detailObsAbertas.has(k)) detailObsAbertas.delete(k); else detailObsAbertas.add(k); renderDetailProdRows(); }
         function renderDetailProdRows() {
             const tableBody = document.getElementById('detailTableBody');
             const rows = currentDetailRows;
+            const semVgv = !detailProdTodos.some(r => vgvNum(r) > 0);
+            const head = document.getElementById('detailTableHead');
+            if (head) head.innerHTML = semVgv ? DETAIL_HEAD_SEM_VGV : DETAIL_HEAD_PADRAO;
             if (!rows.length) { tableBody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-slate-500">${detailProdTodos.length ? (detailBusca ? `Nada encontrado pra "${escDet(detailBusca)}" com esses filtros.` : 'Nenhum cliente com esses filtros.') : 'Nenhum cliente neste recorte.'}</td></tr>`; }
             else tableBody.innerHTML = rows.slice(0, DETAIL_MAX_LINHAS).map(r => {
                 const k = statusProd(r), sit = sitProd(r) || '-';
@@ -642,13 +668,13 @@ const CAL_METRICS = {
                 const datas = (agenda
                     ? [['Agendado em', String(r['Data de Cadastro'] || '').split(' ')[0]], ['Visita', `${dataAgendaBr(r.Data)}${r['Horário'] ? ' ' + r['Horário'] : ''}`]]
                     : [['Análise', r['Data Cadastro']], ['Aprovação', r['Data Aprovação']], ['Venda', r['Data Ganho']]])
-                    .filter(d => d[1]).map(d => `<div class="whitespace-nowrap"><span class="text-slate-500">${d[0]}:</span> <span class="text-slate-300">${escDet(d[1])}</span></div>`).join('') || '<span class="text-slate-600">-</span>';
+                    .filter(d => d[1]).map(d => `<div class="whitespace-nowrap"><span class="text-slate-400">${d[0]}:</span> <span class="text-slate-200">${escDet(d[1])}</span></div>`).join('') || '<span class="text-slate-500">-</span>';
                 const vg = vgvNum(r);
                 return `
-                    <tr class="hover:bg-slate-950 transition align-top">
-                        <td class="p-2.5 pl-3">
-                            <div class="font-bold text-slate-100 text-[12px] leading-tight">${escDet(r.Cliente || '-')}</div>
-                            <div class="text-[9px] text-slate-600 font-mono mt-0.5">${escDet(String(r.ID || '-').replace(/^#?/, '#'))}</div>
+                    <tr class="hover:bg-slate-800/40 transition align-top">
+                        <td class="p-2.5 pl-3 border-l-[3px] ${FAIXA_PROD[k] || 'border-l-slate-700'}">
+                            <div class="font-bold text-slate-100 text-[13px] leading-tight">${escDet(String(r.Cliente || '-').trim())}</div>
+                            ${r._analiseSf ? '' : `<div class="text-[10px] text-slate-500 font-mono mt-0.5">${escDet(String(r.ID || '-').replace(/^#?/, '#'))}</div>`}
                             ${!agenda ? analiseSfInfoHtml(r) + detailNotaHtml(r) : ''}
                         </td>
                         <td class="p-2.5 text-[11px]">
@@ -660,16 +686,16 @@ const CAL_METRICS = {
                             <div class="text-slate-300 leading-snug max-w-[220px]">${escDet(r.Empreendimento || '-')}</div>
                             ${agenda && r.Local ? `<div class="text-[10px] text-slate-500 mt-0.5"><i class="fa-solid fa-location-dot mr-1"></i>${escDet(r.Local)}</div>` : ''}
                         </td>
-                        <td class="p-2.5 text-[10px] leading-relaxed">${datas}</td>
+                        <td class="p-2.5 text-[11px] leading-relaxed">${datas}</td>
                         <td class="p-2.5">
-                            <span class="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide rounded border px-1.5 py-0.5 ${STATUS_PROD[k].cor}"><i class="fa-solid ${STATUS_PROD[k].icone}"></i>${k === 'venda' ? 'Venda' : agenda ? { agendada: 'Agendada', compareceu: 'Compareceu', nao_compareceu: 'Não compareceu' }[k] : escDet(sit)}</span>
+                            <span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide rounded border px-1.5 py-0.5 ${STATUS_PROD[k].cor}"><i class="fa-solid ${STATUS_PROD[k].icone}"></i>${k === 'venda' ? 'Venda' : agenda ? { agendada: 'Agendada', compareceu: 'Compareceu', nao_compareceu: 'Não compareceu' }[k] : escDet(sit)}</span>
                             ${agenda && sit && sit !== '-' ? `<div class="text-[9px] text-slate-500 mt-1">${escDet(sit)}</div>` : ''}
                             ${agenda && r['Observações'] ? `<div class="text-[9px] text-slate-500 mt-0.5 max-w-[180px]">${escDet(r['Observações'])}</div>` : ''}
-                            ${agenda ? confereHtml(r, k) : seloVisita(r) + statusAnaliseHtml(r)}
+                            ${agenda ? confereHtml(r, k) : idadeAnaliseHtml(r, k) + seloVisita(r) + statusAnaliseHtml(r)}
                             ${k === 'venda' && sit && sit !== '-' ? `<div class="text-[9px] text-slate-500 mt-1">${escDet(sit)}</div>` : ''}
                             ${k === 'venda' && r['Situação - Ganho'] ? `<div class="text-[9px] text-emerald-400/70 mt-0.5">${escDet(r['Situação - Ganho'])}</div>` : ''}
                         </td>
-                        <td class="p-2.5 pr-3 text-right text-[11px] font-bold whitespace-nowrap ${vg > 0 ? 'text-indigo-300' : 'text-slate-600'}">${vg > 0 ? formatCurrency(vg) : '—'}</td>
+                        ${semVgv ? '' : `<td class="p-2.5 pr-3 text-right text-[11px] font-bold whitespace-nowrap ${vg > 0 ? 'text-indigo-300' : 'text-slate-500'}">${vg > 0 ? formatCurrency(vg) : '—'}</td>`}
                     </tr>`;
             }).join('') + avisoMaisLinhas(rows.length);
             const total = document.getElementById('detailCorrTotal');
@@ -682,24 +708,40 @@ const CAL_METRICS = {
             const a = r._analiseSf;
             if (!a) return '';
             const obs = typeof isDiretor !== 'undefined' && isDiretor && typeof obsAnalise === 'function' ? obsAnalise(r) : '';
-            return `<div class="mt-1 text-[10px] text-slate-400 leading-snug max-w-[260px]"><span class="text-slate-500">CCA:</span> ${escDet(a.Correspondente || '—')}</div>
-                <div class="text-[10px] text-slate-400"><span class="text-slate-500">FID:</span> <span class="font-mono">${escDet(a.FID || '—')}</span> · <span class="text-slate-500">Salesforce:</span> ${escDet(a.Status || 'Em análise')}</div>
-                ${a.Oportunidade && typeof anLinkOp === 'function' ? `<a href="${anLinkOp(a.Oportunidade)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 mt-1 text-[10px] font-bold text-sky-300 hover:text-sky-200"><i class="fa-solid fa-arrow-up-right-from-square"></i>Abrir ${escDet(a.Oportunidade)}</a>` : ''}
-                ${obs ? `<div class="mt-1 rounded border border-amber-500/20 bg-amber-500/5 px-2 py-1 text-[10px] text-slate-200 leading-snug max-w-[340px] whitespace-pre-wrap break-words"><div class="text-[9px] font-black uppercase tracking-wider text-amber-300/90"><i class="fa-solid fa-comment-dots mr-1"></i>Observação do banco</div>${escDet(obs)}</div>` : ''}`;
+            // Linha compacta de chips: OP (link), FID, CCA abreviado (nome inteiro no title) e o status
+            // cru do Salesforce. Observação do banco recolhida em 2 linhas com "ver tudo".
+            const chip = 'inline-flex items-center gap-1 text-[10px] rounded border px-1.5 py-0.5';
+            const cca = String(a.Correspondente || '').replace(/\s+/g, ' ').trim();
+            const ccaCurto = cca.split(/\s+-\s+|\s+/)[0] || '';
+            const k = r._chaveAnalise || ('SF-' + a.FID), ke = encodeURIComponent(k), aberta = detailObsAbertas.has(k);
+            const longa = obs.length > 140 || (obs.match(/\n/g) || []).length > 1;
+            return `<div class="mt-1.5 flex flex-wrap items-center gap-1">
+                    ${a.Oportunidade && typeof anLinkOp === 'function' ? `<a href="${anLinkOp(a.Oportunidade)}" target="_blank" rel="noopener" aria-label="Abrir ${escDet(a.Oportunidade)} no Salesforce (nova aba)" class="${chip} font-bold border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20"><i class="fa-solid fa-arrow-up-right-from-square"></i>${escDet(a.Oportunidade)}</a>` : ''}
+                    <span class="${chip} font-mono border-slate-700 text-slate-300" title="FID da avaliação de crédito">FID ${escDet(a.FID || '—')}</span>
+                    ${ccaCurto ? `<span class="${chip} border-slate-700 text-slate-300" title="CCA: ${escDet(cca)}">CCA ${escDet(ccaCurto)}</span>` : ''}
+                    <span class="${chip} border-slate-700 text-slate-400" title="Status no Salesforce">SF: ${escDet(String(a.Status || 'em análise').replace(/^an[aá]lise\s+/i, ''))}</span>
+                </div>
+                ${obs ? `<div class="mt-1.5 rounded border border-amber-500/25 bg-amber-500/5 px-2 py-1.5 max-w-[420px]">
+                    <div class="text-[9px] font-black uppercase tracking-wider text-amber-300"><i class="fa-solid fa-comment-dots mr-1"></i>Observação do banco</div>
+                    <div class="text-[11px] text-slate-200 leading-snug break-words ${aberta ? 'whitespace-pre-wrap' : 'line-clamp-2'}">${escDet(aberta ? obs : obs.replace(/\s+/g, ' '))}</div>
+                    ${longa ? `<button type="button" onclick="detailObsToggle('${ke}')" class="mt-0.5 text-[10px] font-bold text-amber-300 hover:text-amber-200">${aberta ? 'recolher' : 'ver tudo'}</button>` : ''}
+                </div>` : ''}`;
         }
         // Diretor troca o status da análise (ex.: Pendente → Aprovado / Aprovado Pendente). Os dois
         // "Aprovado..." contam como aprovação. "Automático" volta ao que a planilha/Salesforce dizem.
         function statusAnaliseHtml(r) {
             if (!r._chaveAnalise) return '';
             const m = r._analiseManual;
-            const marca = m ? `<div class="mt-1 text-[9px] text-amber-300/80"><i class="fa-solid fa-pen mr-1"></i>Alterado no BI${r._situacaoAntesManual ? ` (era ${escDet(r._situacaoAntesManual)})` : ''}</div>` : '';
+            const era = r._situacaoAntesManual && r._situacaoAntesManual !== r['Situação - Analise'] ? r._situacaoAntesManual : '';
+            const marca = m ? `<div class="mt-1 text-[10px] text-amber-300"><i class="fa-solid fa-pen mr-1"></i>Alterado no BI${era ? ` (era ${escDet(era)})` : ''}</div>` : '';
             if (typeof isDiretor === 'undefined' || !isDiretor) return marca;
             const atual = m ? m.st : '';
             const ops = [['', 'Automático'], ...STATUS_ANALISE_MANUAL.map(x => [x, x])]
                 .map(([v, t]) => `<option value="${escDet(v)}"${v === atual ? ' selected' : ''}>${escDet(t)}</option>`).join('');
             const ke = encodeURIComponent(r._chaveAnalise);
-            return marca + `<div class="flex items-center gap-1 mt-1"><select onchange="alterarStatusAnaliseDetalhe('${ke}', this.value)" title="Alterar o status desta análise" class="text-[10px] bg-slate-950 border border-slate-700 rounded px-1 py-0.5 text-slate-200">${ops}</select>
-                <button onclick="excluirAnaliseDetalhe('${ke}', ${escDet(JSON.stringify(String(r.Cliente || '').trim()))})" title="Excluir do BI (duplicidade). Dá pra restaurar no Acompanhamento de análises." class="h-6 w-6 shrink-0 rounded border border-rose-500/30 text-rose-400 hover:bg-rose-500/15 hover:text-rose-300"><i class="fa-solid fa-trash-can text-[10px]"></i></button></div>`;
+            const cli = String(r.Cliente || '').trim();
+            return marca + `<div class="flex items-center gap-2.5 mt-1.5"><select onchange="alterarStatusAnaliseDetalhe('${ke}', this.value)" aria-label="Status de ${escDet(cli)}" title="Alterar o status desta análise" class="text-[11px] bg-slate-950 border ${m ? 'border-amber-500/50 text-amber-200' : 'border-slate-700 text-slate-300'} rounded px-1.5 py-1 w-[120px]">${ops}</select>
+                <button onclick="excluirAnaliseDetalhe('${ke}', ${escDet(JSON.stringify(cli))})" aria-label="Excluir análise de ${escDet(cli)}" title="Excluir do BI (duplicidade). Dá pra restaurar no Acompanhamento de análises." class="h-7 w-7 shrink-0 rounded border border-rose-500/30 text-rose-400 hover:bg-rose-500/15 hover:text-rose-300"><i class="fa-solid fa-trash-can text-[11px]"></i></button></div>`;
         }
         // "Minha observação" (diretor) direto na lista de Análises / Aprovações / Vendas — a mesma
         // do painel Acompanhamento de análises (privado/analises-notas).
@@ -771,6 +813,10 @@ const CAL_METRICS = {
         }
         function aplicarFiltrosDetailProd() {
             currentDetailRows = detailProdTodos.filter(r => passaBusca(r) && passaProdStatus(r) && passaProdConstrutora(r) && passaProdFiltros(r));
+            if (detailProdOrdem === 'cobranca') {
+                const t = r => { const d = parseDate(r['Data Cadastro']); return d ? d.getTime() : Infinity; };
+                currentDetailRows = currentDetailRows.slice().sort((a, b) => ((statusProd(b) === 'pendente') - (statusProd(a) === 'pendente')) || (t(a) - t(b)));
+            }
             renderDetailProdChips();
             renderDetailProdRows();
         }
@@ -1416,6 +1462,14 @@ const CAL_METRICS = {
         function closeCalendarCellDetail() {
             document.getElementById('calendarDetailModal').classList.add('hidden');
         }
+        // Esc fecha o detalhamento (menos quando está digitando numa observação).
+        document.addEventListener('keydown', e => {
+            if (e.key !== 'Escape') return;
+            const m = document.getElementById('calendarDetailModal');
+            if (!m || m.classList.contains('hidden') || (document.activeElement && document.activeElement.tagName === 'TEXTAREA')) return;
+            if (document.getElementById('analisesModal')) return;
+            closeCalendarCellDetail();
+        });
 
         function showToast(message, isError = false) {
             const toast = document.getElementById('toastNotification');
