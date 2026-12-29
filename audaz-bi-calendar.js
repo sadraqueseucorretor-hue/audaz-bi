@@ -734,13 +734,14 @@ const CAL_METRICS = {
             const m = r._analiseManual;
             const era = r._situacaoAntesManual && r._situacaoAntesManual !== r['Situação - Analise'] ? r._situacaoAntesManual : '';
             const marca = m ? `<div class="mt-1 text-[10px] text-amber-300"><i class="fa-solid fa-pen mr-1"></i>Alterado no BI${era ? ` (era ${escDet(era)})` : ''}</div>` : '';
-            if (typeof isDiretor === 'undefined' || !isDiretor) return marca;
+            const descartado = !m && r._manualDescartado ? `<div class="mt-1 text-[10px] text-sky-300" title="Você tinha marcado &quot;${escDet(r._manualDescartado)}&quot;, mas o Salesforce mudou depois — o BI voltou a seguir o Salesforce."><i class="fa-solid fa-rotate mr-1"></i>Atualizado pelo Salesforce</div>` : '';
+            if (typeof isDiretor === 'undefined' || !isDiretor) return marca + descartado;
             const atual = m ? m.st : '';
             const ops = [['', 'Automático'], ...STATUS_ANALISE_MANUAL.map(x => [x, x])]
                 .map(([v, t]) => `<option value="${escDet(v)}"${v === atual ? ' selected' : ''}>${escDet(t)}</option>`).join('');
             const ke = encodeURIComponent(r._chaveAnalise);
             const cli = String(r.Cliente || '').trim();
-            return marca + `<div class="flex items-center gap-2.5 mt-1.5"><select onchange="alterarStatusAnaliseDetalhe('${ke}', this.value)" aria-label="Status de ${escDet(cli)}" title="Alterar o status desta análise" class="text-[11px] bg-slate-950 border ${m ? 'border-amber-500/50 text-amber-200' : 'border-slate-700 text-slate-300'} rounded px-1.5 py-1 w-[120px]">${ops}</select>
+            return marca + descartado + `<div class="flex items-center gap-2.5 mt-1.5"><select onchange="alterarStatusAnaliseDetalhe('${ke}', this.value)" aria-label="Status de ${escDet(cli)}" title="Alterar o status desta análise" class="text-[11px] bg-slate-950 border ${m ? 'border-amber-500/50 text-amber-200' : 'border-slate-700 text-slate-300'} rounded px-1.5 py-1 w-[120px]">${ops}</select>
                 <button onclick="excluirAnaliseDetalhe('${ke}', ${escDet(JSON.stringify(cli))})" aria-label="Excluir análise de ${escDet(cli)}" title="Excluir do BI (duplicidade). Dá pra restaurar no Acompanhamento de análises." class="h-7 w-7 shrink-0 rounded border border-rose-500/30 text-rose-400 hover:bg-rose-500/15 hover:text-rose-300"><i class="fa-solid fa-trash-can text-[11px]"></i></button></div>`;
         }
         // "Minha observação" (diretor) direto na lista de Análises / Aprovações / Vendas — a mesma
