@@ -5073,6 +5073,49 @@
         const ehAnaliseSfAprovada = st => /aprovad/i.test(stripDiacritics(String(st || '')));
         const ehAnaliseSfReprovada = st => /reprovad/i.test(stripDiacritics(String(st || '')));
 
+        // REPROVADO x PENDENTE (29/12/2026): o Salesforce marca "Análise reprovada" para quase tudo que
+        // não foi aprovado — inclusive SICAQ aprovado com pendência de documento. Quem diz o que é de
+        // verdade é a JUSTIFICATIVA do correspondente. Lemos o texto e guardamos só a CATEGORIA no
+        // registro público ('Sit'); o texto continua só no privado/analises-obs.
+        //   Reprovado  → "SICAQ reprovado", "reprovado pelo seguinte motivo", "não abre margem",
+        //                "fora da política", BPC/LOAS, ou reprovada sem justificativa.
+        //   BACEN      → dívidas no SCR / prejuízo / registrato (condicionado por BACEN).
+        //   Restrição  → restrição externa, Serasa, SPC, Refin/Pefin, protesto.
+        //   Pendente   → o resto: documentos, extratos, CTPS, certidão, carta de cancelamento,
+        //                validação de renda, aguardando agência etc.
+        function classificarJustificativaSf(txt) {
+            const t = stripDiacritics(String(txt || '')).toLowerCase().replace(/\s+/g, ' ').trim();
+            if (!t) return 'Reprovado';
+            if (/sicaq\s+(segue\s+|permanece\s+)?reprovad|reprovad[oa]\s+pelo|credito\s+reprovad|nao abr(e|indo) margem|fora da polic|\bbpc\b|\bloas\b/.test(t)) return 'Reprovado';
+            if (/\bscr\b|prejuizo|registrato|bacen/.test(t)) return 'BACEN';
+            if (/restri[cç]|serasa|\bspc\b|refin|pefin|protesto/.test(t)) return 'Restrição';
+            return 'Pendente';
+        }
+        // Situação de um FID do Salesforce no BI.
+        function situacaoAnaliseSf(a) {
+            if (ehAnaliseSfAprovada(a.Status)) return 'Aprovado';
+            if (!ehAnaliseSfReprovada(a.Status)) return 'Em Análise';
+            if (a.Sit) return a.Sit;
+            if (analisesObsCarregadas) return classificarJustificativaSf(analisesObs[a.FID]);
+            return 'Reprovado';
+        }
+        let analisesObsCarregadas = false;
+        // Diretor logado: preenche/corrige a categoria dos FIDs já importados (antes desta regra) a
+        // partir das justificativas, e manda pra nuvem — assim o gerente pelo link vê o mesmo.
+        function completarSituacaoAnalisesSf() {
+            if (!analisesObsCarregadas) return;
+            const mudou = {};
+            Object.values(analisesSalesforce || {}).forEach(a => {
+                if (!a || !a.FID || !ehAnaliseSfReprovada(a.Status)) return;
+                const sit = classificarJustificativaSf(analisesObs[a.FID]);
+                if (a.Sit !== sit) { a.Sit = sit; mudou[a.FID] = a; }
+            });
+            if (!Object.keys(mudou).length) return;
+            saveLocalSetting(`${appId}-analises-salesforce`, JSON.stringify(analisesSalesforce));
+            if (isDiretor) enviarAnalisesSfNuvem(mudou);
+            if (typeof applyFilters === 'function' && appBooted) applyFilters();
+        }
+
         function ehExcelAnalisesSf(matriz) {
             const cab = (matriz || []).find(l => (l || []).some(c => stripDiacritics(String(c || '')).toLowerCase().trim() === 'status analise banco'));
             return !!cab && cab.some(c => String(c || '').trim() === 'FID');
@@ -5124,6 +5167,7 @@
                     'Ranking': String(pega(l, 'oportunidade: ranking') || '').replace(/[^\p{L}\s]/gu, '').trim(),
                     'Valor estimado': valor
                 };
+                if (ehAnaliseSfReprovada(status)) novas[fid].Sit = classificarJustificativaSf(just);
             });
             const ids = Object.keys(novas);
             if (!ids.length) {
@@ -5248,7 +5292,7 @@
                     'Empreendimento': String(a.Empreendimento || (pl && pl.Empreendimento) || '').toLocaleUpperCase('pt-BR'),
                     'Data Aprovação': aprovada ? br(a['Aprovado em'] || a['Criado em']) : '',
                     'Mês Aprovação': aprovada ? mesDe(a['Aprovado em'] || a['Criado em']) : '',
-                    'Situação - Analise': aprovada ? 'Aprovado' : (ehAnaliseSfReprovada(a.Status) ? 'Reprovado' : 'Em Análise'),
+                    'Situação - Analise': situacaoAnaliseSf(a),
                     'Data Ganho': '', 'Mês Ganho': '', 'Ganho': '', 'Situação - Ganho': '',
                     'VGV': 0,
                     'Origem': 'Salesforce'
@@ -5377,10 +5421,13 @@
             }, err => { analisesManualUnsub = null; console.warn('Status manual das análises:', err); });
         }
         function startAnalisesObsSync(user) {
-            if (!user) { if (analisesObsUnsub) { analisesObsUnsub(); analisesObsUnsub = null; } analisesObs = {}; return; }
+            if (!user) { if (analisesObsUnsub) { analisesObsUnsub(); analisesObsUnsub = null; } analisesObs = {}; analisesObsCarregadas = false; return; }
             if (!fbDb || analisesObsUnsub) return;
             analisesObsUnsub = docAnalisesObs().onSnapshot(snap => {
                 analisesObs = (snap.exists && snap.data() && snap.data().obs) || {};
+                if (snap.metadata && snap.metadata.fromCache) return;
+                analisesObsCarregadas = true;
+                completarSituacaoAnalisesSf();
             }, err => { analisesObsUnsub = null; console.warn('Observações das análises:', err); });
         }
         // Observação escrita pelo diretor em cada análise (29/12/2026). Fica em privado/analises-notas
