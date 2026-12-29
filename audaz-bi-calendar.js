@@ -649,6 +649,7 @@ const CAL_METRICS = {
                         <td class="p-2.5 pl-3">
                             <div class="font-bold text-slate-100 text-[12px] leading-tight">${escDet(r.Cliente || '-')}</div>
                             <div class="text-[9px] text-slate-600 font-mono mt-0.5">${escDet(String(r.ID || '-').replace(/^#?/, '#'))}</div>
+                            ${!agenda ? analiseSfInfoHtml(r) : ''}
                         </td>
                         <td class="p-2.5 text-[11px]">
                             <div class="font-semibold text-slate-200">${escDet(r.Corretor || '-')}</div>
@@ -664,7 +665,7 @@ const CAL_METRICS = {
                             <span class="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide rounded border px-1.5 py-0.5 ${STATUS_PROD[k].cor}"><i class="fa-solid ${STATUS_PROD[k].icone}"></i>${k === 'venda' ? 'Venda' : agenda ? { agendada: 'Agendada', compareceu: 'Compareceu', nao_compareceu: 'Não compareceu' }[k] : escDet(sit)}</span>
                             ${agenda && sit && sit !== '-' ? `<div class="text-[9px] text-slate-500 mt-1">${escDet(sit)}</div>` : ''}
                             ${agenda && r['Observações'] ? `<div class="text-[9px] text-slate-500 mt-0.5 max-w-[180px]">${escDet(r['Observações'])}</div>` : ''}
-                            ${agenda ? confereHtml(r, k) : seloVisita(r)}
+                            ${agenda ? confereHtml(r, k) : seloVisita(r) + statusAnaliseHtml(r)}
                             ${k === 'venda' && sit && sit !== '-' ? `<div class="text-[9px] text-slate-500 mt-1">${escDet(sit)}</div>` : ''}
                             ${k === 'venda' && r['Situação - Ganho'] ? `<div class="text-[9px] text-emerald-400/70 mt-0.5">${escDet(r['Situação - Ganho'])}</div>` : ''}
                         </td>
@@ -676,6 +677,36 @@ const CAL_METRICS = {
             else if (total && detailProdTotalLabel) total.textContent = detailProdTotalLabel;
         }
         let detailProdTotalLabel = '';
+        // Análise com dados do Salesforce: CCA (correspondente), FID e observação do banco (só diretor).
+        function analiseSfInfoHtml(r) {
+            const a = r._analiseSf;
+            if (!a) return '';
+            const obs = typeof isDiretor !== 'undefined' && isDiretor && typeof obsAnalise === 'function' ? obsAnalise(r) : '';
+            return `<div class="mt-1 text-[10px] text-slate-400 leading-snug max-w-[260px]"><span class="text-slate-500">CCA:</span> ${escDet(a.Correspondente || '—')}</div>
+                <div class="text-[10px] text-slate-400"><span class="text-slate-500">FID:</span> <span class="font-mono">${escDet(a.FID || '—')}</span> · <span class="text-slate-500">Salesforce:</span> ${escDet(a.Status || 'Em análise')}</div>
+                ${obs ? `<div class="mt-1 text-[10px] text-amber-200/80 leading-snug max-w-[320px] line-clamp-3" title="${escDet(obs)}"><i class="fa-solid fa-comment-dots mr-1"></i>${escDet(obs)}</div>` : ''}`;
+        }
+        // Diretor troca o status da análise (ex.: Pendente → Aprovado / Aprovado Pendente). Os dois
+        // "Aprovado..." contam como aprovação. "Automático" volta ao que a planilha/Salesforce dizem.
+        function statusAnaliseHtml(r) {
+            if (!r._chaveAnalise) return '';
+            const m = r._analiseManual;
+            const marca = m ? `<div class="mt-1 text-[9px] text-amber-300/80"><i class="fa-solid fa-pen mr-1"></i>Alterado no BI${r._analiseSfOrig && r._analiseSfOrig['Situação - Analise'] ? ` (era ${escDet(r._analiseSfOrig['Situação - Analise'])})` : ''}</div>` : '';
+            if (typeof isDiretor === 'undefined' || !isDiretor) return marca;
+            const atual = m ? m.st : '';
+            const ops = [['', 'Automático'], ...STATUS_ANALISE_MANUAL.map(x => [x, x])]
+                .map(([v, t]) => `<option value="${escDet(v)}"${v === atual ? ' selected' : ''}>${escDet(t)}</option>`).join('');
+            return marca + `<select onchange="alterarStatusAnaliseDetalhe('${encodeURIComponent(r._chaveAnalise)}', this.value)" title="Alterar o status desta análise" class="mt-1 text-[10px] bg-slate-950 border border-slate-700 rounded px-1 py-0.5 text-slate-200">${ops}</select>`;
+        }
+        function alterarStatusAnaliseDetalhe(chaveEnc, st) {
+            const chave = decodeURIComponent(chaveEnc);
+            if (!definirStatusAnalise(chave, st)) { renderDetailProdRows(); return; }
+            // O modal guarda as linhas antigas: troca pelas atuais (linhas só do Salesforce são recriadas).
+            const porChave = new Map((dataset || []).filter(x => x._chaveAnalise).map(x => [x._chaveAnalise, x]));
+            detailProdTodos = detailProdTodos.map(x => (x._chaveAnalise && porChave.get(x._chaveAnalise)) || x);
+            aplicarFiltrosDetailProd();
+            showToast(st ? `Status alterado para "${st}".` : 'Voltou para o status da planilha/Salesforce.');
+        }
         // Confere manual da visita na linha da Agenda: diretor marca Veio / Não veio. Se a fonte
         // (planilha ou Excel do Salesforce) já diz "compareceu", mostra a origem e não deixa mudar.
         function confereHtml(r, k) {
