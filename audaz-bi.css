@@ -110,6 +110,7 @@ body {
             #plantaoPrintArea ol { margin: 0; padding-left: 4mm; }
             #plantaoPrintArea li { margin: 0 0 0.6mm 0; line-height: 1.2; }
             #plantaoPrintArea li.pp-aguard { font-style: italic; }
+            #plantaoPrintArea .pp-turno { margin-top: 2px; } #plantaoPrintArea .pp-turno b { font-size: 9px; text-transform: uppercase; }
             #plantaoPrintArea .pp-vazio { color: #888 !important; font-style: italic; }
             #plantaoPrintArea .pp-info { margin-top: 5mm; font-size: 9pt; page-break-inside: avoid; }
             #plantaoPrintArea .pp-info h3 { font-size: 10pt; font-weight: 800; margin: 0 0 1.5mm 0; text-transform: uppercase; }
