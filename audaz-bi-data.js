@@ -4342,6 +4342,7 @@
 
         function useMockData() {
             esconderBootLoading();
+            if (typeof zerarAnalisesExcluidas === 'function') zerarAnalisesExcluidas();
             dataset = generateMockData();
             isMockDataActive = true;
             document.getElementById('sourceBadge').innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse"></span> DEMO`;
@@ -4450,6 +4451,7 @@
 
         function applyParsedRows(rows) {
             esconderBootLoading();
+            if (typeof zerarAnalisesExcluidas === 'function') zerarAnalisesExcluidas();
             dataset = rows.map(row => {
                 if (row.VGV !== undefined && row.VGV !== null && typeof row.VGV === 'string') {
                     let clean = row.VGV.replace(/R\$\s?/, '').replace(/\./g, '').replace(',', '.').trim();
@@ -4496,6 +4498,7 @@
         }
 
         function showEmptyState() {
+            if (typeof zerarAnalisesExcluidas === 'function') zerarAnalisesExcluidas();
             dataset = [];
             filteredDataset = [];
             isMockDataActive = false;
@@ -4581,6 +4584,7 @@
             padronizarNomesCadastro(novoDataset);
 
             const mudou = JSON.stringify(novoDataset) !== JSON.stringify(desfazerAnalisesSalesforce(dataset));
+            if (typeof zerarAnalisesExcluidas === 'function') zerarAnalisesExcluidas();
             dataset = novoDataset;
             aplicarAnalisesSalesforce(); // análises do Salesforce por cima da planilha (sem mudar a planilha)
             isMockDataActive = false;
@@ -5180,7 +5184,9 @@
 
         function aplicarAnalisesSalesforce() {
             if (!Array.isArray(dataset) || isMockDataActive) return;
-            const base = desfazerAnalisesSalesforce(dataset);
+            // Linhas excluídas pelo diretor voltam pra base antes de recalcular (podem ter sido restauradas).
+            const base = desfazerAnalisesSalesforce(dataset.concat(analisesExcluidasLinhas));
+            analisesExcluidasLinhas = [];
             const inicio = inicioAnalisesSalesforce();
             // 1 análise por cliente: várias avaliações do mesmo cliente (correspondentes diferentes)
             // viram uma — vale a aprovada, senão a em andamento, senão a reprovada; data = a 1ª criação.
@@ -5197,7 +5203,7 @@
                 porCliente[k]['Criado em'] = criado;
             });
             const sf = Object.values(porCliente);
-            if (!sf.length) { dataset = base; aplicarAnalisesManuais(dataset); return; }
+            if (!sf.length) { dataset = base; aplicarAnalisesManuais(dataset); separarAnalisesExcluidas(); return; }
             // Planilha por nome do cliente (nome inteiro; senão os 2 primeiros nomes, se for único).
             const porNome = {}, por2 = {};
             base.forEach(r => {
@@ -5254,6 +5260,7 @@
             if (novas.length) { aplicarNomesEquipesOrganograma(novas); alinharMesesComerciaisPorData(novas); }
             dataset = base.concat(novas);
             aplicarAnalisesManuais(dataset);
+            separarAnalisesExcluidas();
         }
 
         // ---- Status da análise alterado pelo diretor no BI (29/12/2026) ----
@@ -5301,11 +5308,39 @@
                 }
             });
         }
+        // ---- Excluir análise/lead do BI (29/12/2026, só diretor) ----
+        // Marca { ex: true, exEm } na mesma prospeccao/analises-manual (junto do status manual, se
+        // houver). A linha sai do dataset inteiro — some das análises, cadastros, ranking, gerente —
+        // mas fica guardada em analisesExcluidasLinhas pra poder RESTAURAR sem recarregar.
+        // Quando o dataset é recarregado da planilha, a lista é zerada (as linhas vêm de novo).
+        let analisesExcluidasLinhas = [];
+        const marcaAnaliseDe = r => r && r._chaveAnalise ? (analisesManual[r._chaveAnalise] || (r._analiseSf && analisesManual['SF-' + r._analiseSf.FID])) : null;
+        function separarAnalisesExcluidas() {
+            const fica = [];
+            (dataset || []).forEach(r => { const m = marcaAnaliseDe(r); if (m && m.ex) analisesExcluidasLinhas.push(r); else fica.push(r); });
+            if (fica.length !== dataset.length) dataset = fica;
+        }
+        function zerarAnalisesExcluidas() { analisesExcluidasLinhas = []; }
+        function excluirAnalise(chave, excluir) {
+            if (!isDiretor) { showToast('Só o diretor pode excluir análises do BI.', true); return false; }
+            const atual = analisesManual[chave] || {};
+            const del = firebase.firestore.FieldValue.delete();
+            let nuvem;
+            if (excluir) { analisesManual[chave] = Object.assign({}, atual, { ex: true, exEm: isoDeData(new Date()) }); nuvem = { ex: true, exEm: analisesManual[chave].exEm }; }
+            else if (atual.st) { analisesManual[chave] = { st: atual.st, em: atual.em }; nuvem = { ex: del, exEm: del }; }
+            else { delete analisesManual[chave]; nuvem = del; }
+            saveLocalSetting(`${appId}-analises-manual`, JSON.stringify(analisesManual));
+            if (fbDb) docAnalisesManual().set({ marcas: { [chave]: nuvem }, _updatedAt: Date.now() }, { merge: true })
+                .catch(err => { console.warn('Excluir análise (nuvem):', err); showToast('Não foi possível salvar na nuvem — ficou neste navegador.', true); });
+            if (typeof applyFilters === 'function' && appBooted) applyFilters();
+            return true;
+        }
         function definirStatusAnalise(chave, st) {
             if (!isDiretor) { showToast('Entre como diretor pra alterar o status da análise.', true); return false; }
-            if (st) analisesManual[chave] = { st, em: isoDeData(new Date()) }; else delete analisesManual[chave];
+            const ex = analisesManual[chave] && analisesManual[chave].ex ? { ex: true, exEm: analisesManual[chave].exEm } : null;
+            if (st) analisesManual[chave] = Object.assign({ st, em: isoDeData(new Date()) }, ex || {}); else if (ex) analisesManual[chave] = ex; else delete analisesManual[chave];
             saveLocalSetting(`${appId}-analises-manual`, JSON.stringify(analisesManual));
-            if (fbDb) docAnalisesManual().set({ marcas: { [chave]: st ? analisesManual[chave] : firebase.firestore.FieldValue.delete() }, _updatedAt: Date.now() }, { merge: true })
+            if (fbDb) docAnalisesManual().set({ marcas: { [chave]: st ? analisesManual[chave] : (ex ? { st: firebase.firestore.FieldValue.delete(), em: firebase.firestore.FieldValue.delete() } : firebase.firestore.FieldValue.delete()) }, _updatedAt: Date.now() }, { merge: true })
                 .catch(err => { console.warn('Status da análise (nuvem):', err); showToast('Não foi possível salvar na nuvem — ficou neste navegador.', true); });
             if (typeof applyFilters === 'function' && appBooted) applyFilters();
             return true;
