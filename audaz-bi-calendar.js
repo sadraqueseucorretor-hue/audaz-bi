@@ -684,7 +684,8 @@ const CAL_METRICS = {
             const obs = typeof isDiretor !== 'undefined' && isDiretor && typeof obsAnalise === 'function' ? obsAnalise(r) : '';
             return `<div class="mt-1 text-[10px] text-slate-400 leading-snug max-w-[260px]"><span class="text-slate-500">CCA:</span> ${escDet(a.Correspondente || '—')}</div>
                 <div class="text-[10px] text-slate-400"><span class="text-slate-500">FID:</span> <span class="font-mono">${escDet(a.FID || '—')}</span> · <span class="text-slate-500">Salesforce:</span> ${escDet(a.Status || 'Em análise')}</div>
-                ${obs ? `<div class="mt-1 text-[10px] text-amber-200/80 leading-snug max-w-[320px] line-clamp-3" title="${escDet(obs)}"><i class="fa-solid fa-comment-dots mr-1"></i>${escDet(obs)}</div>` : ''}`;
+                ${a.Oportunidade && typeof anLinkOp === 'function' ? `<a href="${anLinkOp(a.Oportunidade)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 mt-1 text-[10px] font-bold text-sky-300 hover:text-sky-200"><i class="fa-solid fa-arrow-up-right-from-square"></i>Abrir ${escDet(a.Oportunidade)}</a>` : ''}
+                ${obs ? `<div class="mt-1 rounded border border-amber-500/20 bg-amber-500/5 px-2 py-1 text-[10px] text-slate-200 leading-snug max-w-[340px] whitespace-pre-wrap break-words"><div class="text-[9px] font-black uppercase tracking-wider text-amber-300/90"><i class="fa-solid fa-comment-dots mr-1"></i>Observação do banco</div>${escDet(obs)}</div>` : ''}`;
         }
         // Diretor troca o status da análise (ex.: Pendente → Aprovado / Aprovado Pendente). Os dois
         // "Aprovado..." contam como aprovação. "Automático" volta ao que a planilha/Salesforce dizem.
@@ -1175,8 +1176,13 @@ const CAL_METRICS = {
                 return;
             }
 
-            const dtP = r => { const d = parseDate(r['Data Ganho'] || r['Data Aprovação'] || r['Data Cadastro'] || r.Data); return d ? d.getTime() : 0; };
-            detailProdTodos = rows.slice().sort((a, b) => dtP(b) - dtP(a));
+            // Mais recente em cima. Com `ordemCampo` (Funil: Análises → Data Cadastro, Aprovações → Data
+            // Aprovação, Vendas → Data Ganho) ordena pela data DAQUELA etapa — antes misturava as três e a
+            // lista de Análises ficava embaralhada (29/12/2026). Empate: análise mais recente primeiro.
+            const campoOrdem = opts.ordemCampo || '';
+            const dtP = r => { const d = parseDate(campoOrdem ? r[campoOrdem] : (r['Data Ganho'] || r['Data Aprovação'] || r['Data Cadastro'] || r.Data)); return d ? d.getTime() : 0; };
+            const dtC = r => { const d = parseDate(r['Data Cadastro'] || r.Data); return d ? d.getTime() : 0; };
+            detailProdTodos = rows.slice().sort((a, b) => (dtP(b) - dtP(a)) || (dtC(b) - dtC(a)));
             detailProdStatus = ''; detailProdConstrutora = ''; detailProdFiltros = { venda: '', etapa: '', equipe: '', corretor: '', empreendimento: '', visita: '' }; detailProdShowCorretor = showCorretor !== false;
             detailProdTotalLabel = totalLabel;
             aplicarFiltrosDetailProd();
