@@ -5104,7 +5104,7 @@
                 }
                 const op = /OP-\d+/i.exec(String(pega(l, 'oportunidade') || ''));
                 const valor = parseFloat(pega(l, 'valor estimado compra e venda')) || 0;
-                const just = String(pega(l, 'justificativa') || '').replace(/\s+/g, ' ').trim().slice(0, 1500);
+                const just = String(pega(l, 'justificativa') || '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, 5000);
                 if (just && just !== analisesObs[fid]) obsNovas[fid] = just;
                 novas[fid] = {
                     'FID': fid,
@@ -5263,7 +5263,7 @@
         // Nuvem: prospeccao/analises-manual { marcas: { chave: { st, em } } } — leitura pública (o
         // gerente pelo link vê os mesmos números), escrita só com login de diretor.
         // Observação do banco (Justificativa do Salesforce): privado/analises-obs { obs: { FID: texto } }.
-        const STATUS_ANALISE_MANUAL = ['Aprovado', 'Aprovado Pendente', 'Pendente', 'Em Análise', 'Reprovado'];
+        const STATUS_ANALISE_MANUAL = ['Aprovado', 'Aprovado Pendente', 'Em Análise', 'Pendente', 'BACEN', 'Restrição', 'Tratativa', 'Reprovado'];
         let analisesManual = {}, analisesObs = {};
         try { const v = JSON.parse(localStorage.getItem(`${appId}-analises-manual`) || '{}'); if (v && typeof v === 'object') analisesManual = v; } catch (e) {}
         let analisesManualUnsub = null, analisesObsUnsub = null;
