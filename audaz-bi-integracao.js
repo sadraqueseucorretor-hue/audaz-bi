@@ -1,5 +1,5 @@
 // ====== INTEGRAÇÃO SALESFORCE — IMPORTAÇÃO AUTOMÁTICA (18/12/2026) ======
-        // Recebe os relatórios de Prospecção e Agendamentos exportados do Salesforce (pela tela
+        // Recebe os relatórios de Prospecção, Agendamentos e Análises exportados do Salesforce (pela tela
         // normal, sem API) e processa com AS MESMAS funções da importação manual:
         //   Agendamentos → applyAgendamentosSalesforce (upsert por "Código do agendamento", AG-…)
         //   Prospecção   → applyProspeccaoLeadsCrm / applyProspeccaoLeadsC2S (upsert por OP-… / C2S-…)
@@ -24,6 +24,7 @@
         // Colunas mínimas de cada relatório (sem acento, minúsculo). Faltou uma → erro, nada é gravado.
         const INTEG_TIPOS = {
             agendamentos: { nome: 'Agendamentos (Salesforce)', colunas: ['codigo do agendamento', 'data agendamento', 'corretor: nome completo'] },
+            analises: { nome: 'Análises (Salesforce)', colunas: ['status analise banco', 'fid', 'corretor', 'conta', 'data de criacao'] },
             prospeccao: { nome: 'Prospecção (Salesforce)', colunas: ['nome da oportunidade', 'nome do corretor', 'data de criacao'] },
             'prospeccao-c2s': { nome: 'Prospecção (C2S)', colunas: ['id', 'usuario responsavel atual', 'status do lead', 'criado em'] }
         };
@@ -89,7 +90,7 @@
             if (!ws) throw new Error('Planilha sem abas.');
             const matriz = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true });
             // Cabeçalho = 1ª linha com uma coluna conhecida (o "Relatório formatado" traz título e filtros antes).
-            const conhecidas = new Set(['nome do corretor', 'nome da oportunidade', 'codigo do agendamento', 'usuario responsavel atual']);
+            const conhecidas = new Set(['nome do corretor', 'nome da oportunidade', 'codigo do agendamento', 'usuario responsavel atual', 'status analise banco']);
             let iCab = matriz.findIndex(l => (l || []).some(c => conhecidas.has(integChaveCol(c))));
             if (iCab < 0) iCab = matriz.findIndex(l => (l || []).filter(c => String(c).trim()).length >= 3);
             const linhas = XLSX.utils.sheet_to_json(ws, { defval: '', raw: true, range: iCab > 0 ? iCab : 0 });
@@ -98,6 +99,7 @@
         // Tipo do relatório pelas colunas (a mesma ordem de decisão do anexar manual).
         function integDetectarTipo(matriz, linhas) {
             if (ehExcelAgendamentosSf(matriz)) return 'agendamentos';
+            if (ehExcelAnalisesSf(matriz)) return 'analises';
             if (ehExcelC2S(linhas)) return 'prospeccao-c2s';
             const cols = new Set(Object.keys((linhas || [])[0] || {}).map(integChaveCol));
             if (cols.has('nome do corretor') || cols.has('nome da oportunidade')) return 'prospeccao';
@@ -107,6 +109,9 @@
             let cols;
             if (tipo === 'agendamentos') {
                 const cab = matriz.find(l => (l || []).some(c => String(c).trim() === 'Código do agendamento')) || [];
+                cols = new Set(cab.map(integChaveCol));
+            } else if (tipo === 'analises') {
+                const cab = matriz.find(l => (l || []).some(c => integChaveCol(c) === 'status analise banco')) || [];
                 cols = new Set(cab.map(integChaveCol));
             } else cols = new Set(Object.keys((linhas || [])[0] || {}).map(integChaveCol));
             return INTEG_TIPOS[tipo].colunas.filter(c => !cols.has(c));
@@ -151,7 +156,7 @@
             try { lido = integLerPlanilha(nome, bytes); }
             catch (e) { throw new Error('Não foi possível ler a planilha: ' + (e && e.message || e)); }
             const tipo = integDetectarTipo(lido.matriz, lido.linhas);
-            if (!tipo) throw new Error('Relatório não reconhecido: não é o de Agendamentos ("Código do agendamento") nem o de Prospecção ("Nome do corretor" / "Nome da oportunidade").');
+            if (!tipo) throw new Error('Relatório não reconhecido: não é o de Agendamentos ("Código do agendamento"), o de Análises ("Status Análise Banco" + "FID") nem o de Prospecção ("Nome do corretor" / "Nome da oportunidade").');
             const faltam = integColunasFaltando(tipo, lido.matriz, lido.linhas);
             if (faltam.length) throw new Error(`${INTEG_TIPOS[tipo].nome}: faltam as colunas ${faltam.map(c => `"${c}"`).join(', ')}. Confira se o relatório exportado é o de sempre.`);
             const res = { tipo, lidas: 0, novos: 0, atualizados: 0, semMudanca: 0, ignorados: 0, avisos: [] };
@@ -178,6 +183,23 @@
                 // Nunca apagar por arquivo menor: todo agendamento que existia continua existindo.
                 const sumiram = Object.keys(antesLocal).filter(id => !agendaSalesforce[id]).length;
                 if (sumiram) res.avisos.push(`Conferência: ${sumiram} agendamento(s) que existiam não estão mais na base — verifique.`);
+                return res;
+            }
+
+            if (tipo === 'analises') {
+                const iCab = lido.matriz.findIndex(l => (l || []).some(c => integChaveCol(c) === 'status analise banco'));
+                const iFid = lido.matriz[iCab].findIndex(c => integChaveCol(c) === 'fid');
+                res.lidas = lido.matriz.slice(iCab + 1).filter(l => String((l || [])[iFid] || '').replace(/\D/g, '')).length;
+                // O que já está na nuvem vale como "antes" (aba recém-aberta pode não ter recebido ainda).
+                Object.keys(opts.analisesNuvem || {}).forEach(k => { if (!analisesSalesforce[k]) analisesSalesforce[k] = opts.analisesNuvem[k]; });
+                const antes = Object.assign({}, analisesSalesforce);
+                const { aceitas } = integCapturando('enviarAnalisesSfNuvem', a => Object.values(a[0] || {}), () => applyAnalisesSalesforce(lido.matriz));
+                aceitas.forEach(r => {
+                    const v = antes[r.FID];
+                    if (!v) res.novos++; else if (integMudou(r, v)) res.atualizados++; else res.semMudanca++;
+                });
+                res.ignorados = Math.max(0, res.lidas - aceitas.length);
+                if (res.ignorados) res.avisos.push(`${res.ignorados} análise(s) sem data ou criadas antes do início de Dezembro/2026 (antes disso vale só a planilha).`);
                 return res;
             }
 
@@ -257,11 +279,13 @@
                 const { bytes } = await integComTempo(integBaixarPartes(id, meta), 60000, 'Download do arquivo da fila');
                 let agendaNuvem = {};
                 try { const s = await integComTempo(docAgendaSf().get({ source: 'server' }), 20000, 'Agenda'); agendaNuvem = (s.exists && s.data().linhas) || {}; } catch (e) {}
+                let analisesNuvem = {};
+                try { const s = await integComTempo(docAnalisesSf().get({ source: 'server' }), 20000, 'Análises'); analisesNuvem = (s.exists && s.data().linhas) || {}; } catch (e) {}
                 const conteudoIgual = async (tipo, conteudo) => {
                     const ult = integDocs.filter(d => d.tipo === tipo && d.status === 'ok' && d.conteudo).sort((a, b) => (b.fimEm || 0) - (a.fimEm || 0))[0];
                     return !!ult && ult.conteudo === conteudo;
                 };
-                const res = await integProcessarArquivo(meta.nome, bytes, { agendaNuvem, conteudoIgual });
+                const res = await integProcessarArquivo(meta.nome, bytes, { agendaNuvem, analisesNuvem, conteudoIgual });
                 if (res.semMudancaTotal) {
                     await fim({ status: 'igual', tipo: res.tipo, conteudo: res.conteudo, erro: firebase.firestore.FieldValue.delete(), aviso: firebase.firestore.FieldValue.delete() });
                     await integApagarPartes(id);
@@ -370,7 +394,7 @@
             m.innerHTML = `<div class="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col">
                 <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
                     <div><h3 class="text-base font-black text-white"><i class="fa-solid fa-cloud-arrow-down text-sky-400 mr-2"></i>Integração Salesforce</h3>
-                    <p class="text-[11px] text-slate-400">Relatórios de Prospecção e Agendamentos recebidos automaticamente e processados com as mesmas regras do anexar manual.</p></div>
+                    <p class="text-[11px] text-slate-400">Relatórios de Prospecção, Agendamentos e Análises recebidos automaticamente e processados com as mesmas regras do anexar manual.</p></div>
                     <button onclick="fecharIntegracao()" class="text-slate-400 hover:text-white text-lg px-2"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <div id="integCorpo" class="p-5 overflow-y-auto"></div>
@@ -482,9 +506,10 @@
                     ${cartao('Último arquivo', ult ? integEsc((INTEG_ST[ult.status] || [ult.status])[0]) : '—', ult ? integEsc(ult.nome) : '', ult && ult.status === 'erro' ? 'text-rose-300' : 'text-white')}
                     ${cartao('Fila', fila ? `${fila} arquivo(s)` : 'Vazia', integOcupado ? 'processando neste navegador…' : 'este navegador processa a fila enquanto estiver aberto', fila ? 'text-sky-300' : 'text-white')}
                 </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 mb-4">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 mb-4">
                     ${cartao('Prospecção — última', ultTipo('prospeccao') ? integData(ultTipo('prospeccao').fimEm) : '—', ultTipo('prospeccao') ? integEsc(ultTipo('prospeccao').nome) : '')}
                     ${cartao('Agendamentos — último', ultTipo('agendamentos') ? integData(ultTipo('agendamentos').fimEm) : '—', ultTipo('agendamentos') ? integEsc(ultTipo('agendamentos').nome) : '')}
+                    ${cartao('Análises — última', ultTipo('analises') ? integData(ultTipo('analises').fimEm) : '—', ultTipo('analises') ? integEsc(ultTipo('analises').nome) : '')}
                 </div>
                 ${integExportadorHtml()}
                 ${ultOk ? `<div class="mb-4 rounded-xl border border-slate-800 bg-slate-950/40 p-3 text-[12px] text-slate-300">Último processamento (${integEsc(integTipoNome(ultOk.tipo))}): <b>${c.lidas || 0}</b> linhas lidas · <b class="text-emerald-300">${c.novos || 0}</b> novos · <b class="text-sky-300">${c.atualizados || 0}</b> atualizados · <b class="text-slate-400">${c.semMudanca || 0}</b> sem mudança · <b class="text-amber-300">${c.ignorados || 0}</b> ignorados</div>` : ''}
