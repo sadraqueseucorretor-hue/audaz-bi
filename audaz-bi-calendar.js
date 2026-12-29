@@ -697,7 +697,9 @@ const CAL_METRICS = {
             const atual = m ? m.st : '';
             const ops = [['', 'Automático'], ...STATUS_ANALISE_MANUAL.map(x => [x, x])]
                 .map(([v, t]) => `<option value="${escDet(v)}"${v === atual ? ' selected' : ''}>${escDet(t)}</option>`).join('');
-            return marca + `<select onchange="alterarStatusAnaliseDetalhe('${encodeURIComponent(r._chaveAnalise)}', this.value)" title="Alterar o status desta análise" class="mt-1 text-[10px] bg-slate-950 border border-slate-700 rounded px-1 py-0.5 text-slate-200">${ops}</select>`;
+            const ke = encodeURIComponent(r._chaveAnalise);
+            return marca + `<div class="flex items-center gap-1 mt-1"><select onchange="alterarStatusAnaliseDetalhe('${ke}', this.value)" title="Alterar o status desta análise" class="text-[10px] bg-slate-950 border border-slate-700 rounded px-1 py-0.5 text-slate-200">${ops}</select>
+                <button onclick="excluirAnaliseDetalhe('${ke}', ${escDet(JSON.stringify(String(r.Cliente || '').trim()))})" title="Excluir do BI (duplicidade). Dá pra restaurar no Acompanhamento de análises." class="h-6 w-6 shrink-0 rounded border border-rose-500/30 text-rose-400 hover:bg-rose-500/15 hover:text-rose-300"><i class="fa-solid fa-trash-can text-[10px]"></i></button></div>`;
         }
         // "Minha observação" (diretor) direto na lista de Análises / Aprovações / Vendas — a mesma
         // do painel Acompanhamento de análises (privado/analises-notas).
@@ -727,6 +729,16 @@ const CAL_METRICS = {
                 renderDetailProdRows();
                 showToast('Observação salva.');
             });
+        }
+        // Lixeira (diretor): tira a análise do BI — ex.: o mesmo cliente em duplicidade. Restaurar fica
+        // em "Excluídas do BI", no Acompanhamento de análises.
+        function excluirAnaliseDetalhe(chaveEnc, cliente) {
+            const chave = decodeURIComponent(chaveEnc);
+            if (!confirm(`Excluir a análise de ${cliente || 'este cliente'} do BI?\n\nEla sai de todos os números. Dá pra restaurar em "Acompanhamento de análises" → "Excluídas do BI".`)) return;
+            if (!excluirAnalise(chave, true)) return;
+            detailProdTodos = detailProdTodos.filter(x => x._chaveAnalise !== chave);
+            aplicarFiltrosDetailProd();
+            showToast('Análise excluída do BI.');
         }
         function alterarStatusAnaliseDetalhe(chaveEnc, st) {
             const chave = decodeURIComponent(chaveEnc);
