@@ -1026,6 +1026,7 @@
                 dataStr: `${getMesName(refDate.getMonth() + 1)}/${refDate.getFullYear()}`,
                 rows, showCorretor: true,
                 atualizar: metrica === 'prospeccao' ? 'prospeccao' : (isAgendaMetrica ? 'agenda' : ''),
+                ordemCampo: { analises: 'Data Cadastro', aprovacoes: 'Data Aprovação', vendas: 'Data Ganho' }[metrica] || '',
                 totalLabel: `${rows.length} ${rows.length === 1 ? 'cliente' : 'clientes'}`
             });
         }
@@ -1152,6 +1153,10 @@
                         <i class="fa-solid ${c.icon} text-${c.color}-400" style="font-size:9px"></i>${c.valor} <span class="font-semibold text-${c.color}-400/80">${c.label}</span>
                     </span>
                 `).join('')}
+                ${(() => { const n = typeof contarEmAnalise === 'function' ? contarEmAnalise() : 0; return n ? `
+                    <span onclick="abrirAcompanhamentoAnalises('em_analise')" title="Análises do mês ainda sem resultado do banco — clique para ver" class="inline-flex items-center gap-1.5 text-[11px] font-bold pl-2 pr-2.5 py-1 rounded-full bg-sky-500/10 text-sky-300 border border-sky-500/30 cursor-pointer hover:brightness-125 transition">
+                        <i class="fa-solid fa-hourglass-half" style="font-size:9px"></i>${n} <span class="font-semibold text-sky-400/80">em análise agora</span>
+                    </span>` : ''; })()}
                 ${funnelHojeRowsCache.aguardando.length ? `
                     <span onclick="openFunnelHojeDetail('aguardando')" title="Clientes na fase 01 - Aguardando atendimento — clique para ver quem são e de qual corretor" class="aguardando-chip inline-flex items-center gap-1.5 text-[11px] font-black pl-2 pr-2.5 py-1 rounded-full cursor-pointer">
                         <i class="fa-solid fa-bell" style="font-size:10px"></i>${funnelHojeRowsCache.aguardando.length} <span class="font-bold">aguardando atendimento</span>
