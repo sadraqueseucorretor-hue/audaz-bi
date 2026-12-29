@@ -232,7 +232,7 @@
             }).join('');
             const refD = currentRefDate;
             return `<div class="orx-titulo"><i class="fa-solid fa-hourglass-half"></i>Há quantos dias ${equipe ? 'a equipe está' : 'está'} sem…</div>
-                <div class="orx-dias-grid">${orgUltimasAtividades(nomes).map(tile).join('')}</div>
+                <div class="orx-dias-grid">${orgUltimasAtividades(nomes).slice(1).map(tile).join('')}</div>
                 <div class="orx-titulo"><i class="fa-solid fa-filter"></i>Funil${equipe ? ' da equipe' : ''} — ${getMesName(refD.getMonth() + 1)}/${refD.getFullYear()} <span class="font-normal normal-case tracking-normal text-slate-600">· clique numa etapa para ver os clientes</span></div>
                 <div class="orx-funil">${funil}</div>`;
         }
@@ -274,7 +274,7 @@
                 .sort((x, y) => (y.at[3].dias ?? 9999) - (x.at[3].dias ?? 9999))
                 .map(({ p, at }) => `<tr onclick="abrirRaioXCorretor(${orgEsc(JSON.stringify(p.name))})" title="Abrir o raio-x de ${orgEsc(p.name)}">
                     <td><span class="flex items-center gap-2 min-w-0">${corretorAvatarInner(p.name, 'h-6 w-6', 'text-[8px]')}<span class="truncate">${orgEsc(p.name)}</span>${p === manager ? '<span class="text-[9px] text-amber-400 font-bold">GER</span>' : ''}</span></td>
-                    ${[3, 1, 2, 0].map(i => cel(at[i])).join('')}</tr>`).join('');
+                    ${[3, 1, 2].map(i => cel(at[i])).join('')}</tr>`).join('');
             orgRaioXAbrir(`<div class="flex items-center gap-3 pr-8">
                     <div class="shrink-0">${corretorAvatarInner(manager.name, 'h-14 w-14', 'text-xs')}</div>
                     <div class="min-w-0"><div class="text-base font-black text-white leading-tight">Equipe ${orgEsc(nomeEq)}</div>
@@ -282,7 +282,7 @@
                 </div>
                 ${orgRaioXCorpo(nomes, metas, 'Equipe ' + nomeEq, true)}
                 <div class="orx-titulo"><i class="fa-solid fa-user-clock"></i>Quem está parado <span class="font-normal normal-case tracking-normal text-slate-600">· dias sem cada atividade · clique para abrir</span></div>
-                <div class="orx-tabela-wrap"><table class="orx-tabela"><thead><tr><th>Pessoa</th><th>Doc</th><th>Agend.</th><th>Visita</th><th>Prosp.</th></tr></thead><tbody>${linhas}</tbody></table></div>
+                <div class="orx-tabela-wrap"><table class="orx-tabela"><thead><tr><th>Pessoa</th><th>Doc</th><th>Agend.</th><th>Visita</th></tr></thead><tbody>${linhas}</tbody></table></div>
                 <div class="flex gap-2 mt-4">
                     <button onclick="orgIrPainelEquipe('${orgEsc(manager.id)}')" class="flex-1 py-2 rounded-lg border border-brand-500/40 bg-brand-600/20 text-brand-300 text-[11px] font-bold hover:bg-brand-600/30"><i class="fa-solid fa-chart-line mr-1"></i>Abrir equipe no Painel</button>
                 </div>`);
