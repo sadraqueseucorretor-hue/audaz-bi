@@ -5205,23 +5205,12 @@
             const base = desfazerAnalisesSalesforce(dataset.concat(analisesExcluidasLinhas));
             analisesExcluidasLinhas = [];
             const inicio = inicioAnalisesSalesforce();
-            // 1 análise por cliente: várias avaliações do mesmo cliente (correspondentes diferentes)
-            // viram uma — vale a aprovada, senão a em andamento, senão a reprovada; data = a 1ª criação.
-            const peso = r => ehAnaliseSfAprovada(r.Status) ? 3 : (ehAnaliseSfReprovada(r.Status) ? 1 : 2);
-            const porCliente = {};
-            Object.values(analisesSalesforce || {}).forEach(r => {
-                if (!r || String(r['Criado em'] || '') < inicio) return;
-                const k = chaveClienteAnalise(r.Cliente);
-                if (!k) return;
-                const a = porCliente[k];
-                if (!a) { porCliente[k] = Object.assign({}, r); return; }
-                const criado = [a['Criado em'], r['Criado em']].sort()[0];
-                if (peso(r) > peso(a) || (peso(r) === peso(a) && String(r['Aprovado em'] || '') > String(a['Aprovado em'] || ''))) porCliente[k] = Object.assign({}, r);
-                porCliente[k]['Criado em'] = criado;
-            });
-            const sf = Object.values(porCliente);
+            // 1 ANÁLISE POR FID (29/12/2026, pedido do gestor): FID novo = análise nova, mesmo que seja
+            // o mesmo cliente com outro correspondente/banco. Cada FID vira uma linha 'SF-<FID>'.
+            const sf = Object.values(analisesSalesforce || {}).filter(r => r && r.FID && String(r['Criado em'] || '') >= inicio);
             if (!sf.length) { dataset = base; aplicarAnalisesManuais(dataset); separarAnalisesExcluidas(); return; }
-            // Planilha por nome do cliente (nome inteiro; senão os 2 primeiros nomes, se for único).
+            // Planilha do período por nome do cliente (nome inteiro; senão os 2 primeiros nomes, se for
+            // único) — só pra herdar corretor/equipe e o que o diretor já marcou na linha da planilha.
             const porNome = {}, por2 = {};
             const noPeriodoSf = r => { const d = parseDate(r['Data Cadastro']); return !!d && isoLocal(d) >= inicio; };
             const basePeriodo = base.filter(noPeriodoSf);
@@ -5237,34 +5226,26 @@
             base.forEach(r => { if (r.Corretor && r.Equipe) { const d = parseDate(r['Data Cadastro']) || 0; if (!equipeDe[r.Corretor] || d >= equipeDe[r.Corretor].d) equipeDe[r.Corretor] = { d, e: r.Equipe }; } });
             const br = iso => iso ? iso.split('-').reverse().join('/') : '';
             const mesDe = iso => { const d = parseDate(iso); if (!d) return ''; const m = mesComercialDaData(d); return `${getMesName(m.idx + 1).toLowerCase()}/${m.ano}`; };
+            // Status/observação marcados antes na linha da planilha (PL-<ID>) passam pro FID mais recente do cliente.
+            const fidMaisRecente = {};
+            sf.forEach(a => { const k = chaveClienteAnalise(a.Cliente); if (k && (!fidMaisRecente[k] || String(a['Criado em']) > String(fidMaisRecente[k]['Criado em']))) fidMaisRecente[k] = a; });
             const novas = [];
             sf.forEach(a => {
                 const k = chaveClienteAnalise(a.Cliente);
                 const k2 = k.split(' ').slice(0, 2).join(' ');
-                const naPlanilha = porNome[k] || (por2[k2] && por2[k2].length === 1 && k2.includes(' ') ? por2[k2] : null);
+                const naPlanilha = k ? (porNome[k] || (por2[k2] && por2[k2].length === 1 && k2.includes(' ') ? por2[k2] : null)) : null;
+                const pl = naPlanilha ? maisRecente(naPlanilha) : null;
                 const aprovada = ehAnaliseSfAprovada(a.Status);
-                const livres = naPlanilha && naPlanilha.filter(r => !r._analiseSf);
-                if (livres && livres.length) {
-                    const r = maisRecente(livres);
-                    Object.defineProperty(r, '_analiseSf', { value: a, enumerable: false, configurable: true, writable: true });
-                    guardarOrigAnaliseSf(r);
-                    r['Data Cadastro'] = br(a['Criado em']);
-                    r['Mês Cadastro'] = mesDe(a['Criado em']);
-                    r['Situação - Analise'] = aprovada ? 'Aprovado' : (ehAnaliseSfReprovada(a.Status) ? 'Reprovado' : 'Em Análise');
-                    r['Data Aprovação'] = aprovada ? br(a['Aprovado em'] || a['Criado em']) : '';
-                    r['Mês Aprovação'] = aprovada ? mesDe(a['Aprovado em'] || a['Criado em']) : '';
-                    if (r._mesPlanilha) { delete r._mesPlanilha['Mês Aprovação']; delete r._mesPlanilha['Mês Cadastro']; }
-                    return;
-                }
+                const corretor = (pl && pl.Corretor) || a.Corretor;
                 const row = {
                     'ID': 'SF-' + a.FID,
                     'Data Cadastro': br(a['Criado em']),
                     'Mês Cadastro': mesDe(a['Criado em']),
-                    'Corretor': a.Corretor,
-                    'Equipe': (equipeDe[a.Corretor] && equipeDe[a.Corretor].e) || '',
+                    'Corretor': corretor,
+                    'Equipe': (pl && pl.Equipe) || (equipeDe[corretor] && equipeDe[corretor].e) || '',
                     'Cliente': a.Cliente,
                     'Construtora': 'DIRECIONAL',
-                    'Empreendimento': String(a.Empreendimento || '').toLocaleUpperCase('pt-BR'),
+                    'Empreendimento': String(a.Empreendimento || (pl && pl.Empreendimento) || '').toLocaleUpperCase('pt-BR'),
                     'Data Aprovação': aprovada ? br(a['Aprovado em'] || a['Criado em']) : '',
                     'Mês Aprovação': aprovada ? mesDe(a['Aprovado em'] || a['Criado em']) : '',
                     'Situação - Analise': aprovada ? 'Aprovado' : (ehAnaliseSfReprovada(a.Status) ? 'Reprovado' : 'Em Análise'),
@@ -5274,11 +5255,11 @@
                 };
                 Object.defineProperty(row, '_analiseSfNova', { value: true, enumerable: false, configurable: true, writable: true });
                 Object.defineProperty(row, '_analiseSf', { value: a, enumerable: false, configurable: true, writable: true });
+                if (pl && pl.ID && fidMaisRecente[k] === a) Object.defineProperty(row, '_chaveHerdada', { value: 'PL-' + String(pl.ID).trim(), enumerable: false, configurable: true, writable: true });
                 novas.push(row);
             });
-            // Planilha do período do Salesforce sem par no Salesforce: deixa de ser análise.
+            // Toda linha da planilha do período do Salesforce deixa de ser análise (segue valendo pra venda).
             basePeriodo.forEach(r => {
-                if (r._analiseSf) return;
                 guardarOrigAnaliseSf(r);
                 ANALISE_SF_CAMPOS.forEach(c => { r[c] = ''; });
                 if (r._mesPlanilha) { r._mesPlanilha['Mês Cadastro'] = ''; r._mesPlanilha['Mês Aprovação'] = ''; }
@@ -5317,7 +5298,7 @@
                 if (!chave) return;
                 Object.defineProperty(r, '_chaveAnalise', { value: chave, enumerable: false, configurable: true, writable: true });
                 // Linha da planilha que já foi "só Salesforce" antes: herda o que foi marcado nela.
-                const m = analisesManual[chave] || (r._analiseSf && analisesManual['SF-' + r._analiseSf.FID]);
+                const m = analisesManual[chave] || (r._chaveHerdada && analisesManual[r._chaveHerdada]);
                 if (r._analiseManual) delete r._analiseManual;
                 if (!m || !m.st || r._semAnaliseSf) return;
                 guardarOrigAnaliseSf(r);
@@ -5339,15 +5320,28 @@
         // mas fica guardada em analisesExcluidasLinhas pra poder RESTAURAR sem recarregar.
         // Quando o dataset é recarregado da planilha, a lista é zerada (as linhas vêm de novo).
         let analisesExcluidasLinhas = [];
-        const marcaAnaliseDe = r => r && r._chaveAnalise ? (analisesManual[r._chaveAnalise] || (r._analiseSf && analisesManual['SF-' + r._analiseSf.FID])) : null;
+        const marcaAnaliseDe = r => r && r._chaveAnalise ? (analisesManual[r._chaveAnalise] || (r._chaveHerdada && analisesManual[r._chaveHerdada])) : null;
         function separarAnalisesExcluidas() {
             const fica = [];
             (dataset || []).forEach(r => { const m = marcaAnaliseDe(r); if (m && m.ex) analisesExcluidasLinhas.push(r); else fica.push(r); });
             if (fica.length !== dataset.length) dataset = fica;
         }
         function zerarAnalisesExcluidas() { analisesExcluidasLinhas = []; }
+        // Marca herdada da linha da planilha (PL-<ID>) passa de vez pra chave do FID na 1ª edição —
+        // senão "Automático"/"Restaurar" apagaria só a do FID e a da planilha voltaria a valer.
+        function migrarMarcaHerdada(chave) {
+            const r = (dataset || []).concat(analisesExcluidasLinhas).find(x => x && x._chaveAnalise === chave);
+            const pl = r && r._chaveHerdada;
+            if (!pl || !analisesManual[pl]) return;
+            if (!analisesManual[chave]) analisesManual[chave] = analisesManual[pl];
+            delete analisesManual[pl];
+            saveLocalSetting(`${appId}-analises-manual`, JSON.stringify(analisesManual));
+            if (fbDb) docAnalisesManual().set({ marcas: { [chave]: analisesManual[chave], [pl]: firebase.firestore.FieldValue.delete() }, _updatedAt: Date.now() }, { merge: true })
+                .catch(err => console.warn('Migrar marca da análise (nuvem):', err));
+        }
         function excluirAnalise(chave, excluir) {
             if (!isDiretor) { showToast('Só o diretor pode excluir análises do BI.', true); return false; }
+            migrarMarcaHerdada(chave);
             const atual = analisesManual[chave] || {};
             const del = firebase.firestore.FieldValue.delete();
             let nuvem;
@@ -5362,6 +5356,7 @@
         }
         function definirStatusAnalise(chave, st) {
             if (!isDiretor) { showToast('Entre como diretor pra alterar o status da análise.', true); return false; }
+            migrarMarcaHerdada(chave);
             const ex = analisesManual[chave] && analisesManual[chave].ex ? { ex: true, exEm: analisesManual[chave].exEm } : null;
             if (st) analisesManual[chave] = Object.assign({ st, em: isoDeData(new Date()) }, ex || {}); else if (ex) analisesManual[chave] = ex; else delete analisesManual[chave];
             saveLocalSetting(`${appId}-analises-manual`, JSON.stringify(analisesManual));
@@ -5402,12 +5397,14 @@
         }
         function notaAnalise(r) {
             const k = r && r._chaveAnalise;
-            const n = k && (analisesNotas[k] || (r._analiseSf && analisesNotas['SF-' + r._analiseSf.FID]));
+            const n = k && (analisesNotas[k] || (r._chaveHerdada && analisesNotas[r._chaveHerdada]));
             return n || null;
         }
         function salvarNotaAnalise(chave, txt) {
             if (!isDiretor || !fbDb) { showToast('Entre como diretor pra salvar observações.', true); return Promise.resolve(false); }
             txt = String(txt || '').trim().slice(0, 5000);
+            const rN = (dataset || []).find(x => x && x._chaveAnalise === chave), plN = rN && rN._chaveHerdada;
+            if (plN && analisesNotas[plN]) { delete analisesNotas[plN]; docAnalisesNotas().set({ notas: { [plN]: firebase.firestore.FieldValue.delete() } }, { merge: true }).catch(() => {}); }
             const valor = txt ? { txt, em: new Date().toISOString() } : null;
             if (valor) analisesNotas[chave] = valor; else delete analisesNotas[chave];
             return docAnalisesNotas().set({ notas: { [chave]: valor || firebase.firestore.FieldValue.delete() }, _updatedAt: Date.now() }, { merge: true })
