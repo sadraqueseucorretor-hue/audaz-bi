@@ -4048,6 +4048,7 @@
                         }
                         iniciarContatosNuvem(user);
                         startAnalisesObsSync(user);
+                        startAnalisesNotasSync(user);
                         if (typeof iniciarDadosCorretoresNuvem === 'function') iniciarDadosCorretoresNuvem(user);
                         startProspeccaoSync();
                         if (user) migrarProspeccaoLegado();
@@ -5326,6 +5327,32 @@
             analisesObsUnsub = docAnalisesObs().onSnapshot(snap => {
                 analisesObs = (snap.exists && snap.data() && snap.data().obs) || {};
             }, err => { analisesObsUnsub = null; console.warn('Observações das análises:', err); });
+        }
+        // Observação escrita pelo diretor em cada análise (29/12/2026). Fica em privado/analises-notas
+        // { notas: { chave: { txt, em } } } — só quem tem login lê. Chave = a mesma do status manual.
+        let analisesNotas = {}, analisesNotasUnsub = null;
+        const docAnalisesNotas = () => fbDb.collection('privado').doc('analises-notas');
+        function startAnalisesNotasSync(user) {
+            if (!user) { if (analisesNotasUnsub) { analisesNotasUnsub(); analisesNotasUnsub = null; } analisesNotas = {}; return; }
+            if (!fbDb || analisesNotasUnsub) return;
+            analisesNotasUnsub = docAnalisesNotas().onSnapshot(snap => {
+                analisesNotas = (snap.exists && snap.data() && snap.data().notas) || {};
+                if (typeof anRender === 'function' && document.getElementById('analisesModal') && !document.activeElement?.closest?.('.an-nota')) anRender();
+            }, err => { analisesNotasUnsub = null; console.warn('Observações do diretor (análises):', err); });
+        }
+        function notaAnalise(r) {
+            const k = r && r._chaveAnalise;
+            const n = k && (analisesNotas[k] || (r._analiseSf && analisesNotas['SF-' + r._analiseSf.FID]));
+            return n || null;
+        }
+        function salvarNotaAnalise(chave, txt) {
+            if (!isDiretor || !fbDb) { showToast('Entre como diretor pra salvar observações.', true); return Promise.resolve(false); }
+            txt = String(txt || '').trim().slice(0, 5000);
+            const valor = txt ? { txt, em: new Date().toISOString() } : null;
+            if (valor) analisesNotas[chave] = valor; else delete analisesNotas[chave];
+            return docAnalisesNotas().set({ notas: { [chave]: valor || firebase.firestore.FieldValue.delete() }, _updatedAt: Date.now() }, { merge: true })
+                .then(() => true)
+                .catch(err => { console.warn('Salvar observação:', err); showToast('Não foi possível salvar a observação (sem internet?).', true); return false; });
         }
         function obsAnalise(r) {
             const a = r && r._analiseSf;
