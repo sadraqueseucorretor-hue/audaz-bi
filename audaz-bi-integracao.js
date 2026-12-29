@@ -164,7 +164,7 @@
             const linhasDados = lido.matriz.filter(l => (l || []).some(c => String(c).trim()))
                 .map(l => l.map(c => c instanceof Date ? c.toISOString().slice(0, 10) : String(c).trim()));
             const iCabSig = linhasDados.findIndex(l => l.some(c => INTEG_TIPOS[tipo].colunas.includes(integChaveCol(c))));
-            res.conteudo = await integSha256(new TextEncoder().encode(tipo + '|' + isoDeData(new Date()) + '|' + JSON.stringify(linhasDados.slice(Math.max(0, iCabSig)))));
+            res.conteudo = await integSha256(new TextEncoder().encode(tipo + (tipo === 'analises' ? '|obs' : '') + '|' + isoDeData(new Date()) + '|' + JSON.stringify(linhasDados.slice(Math.max(0, iCabSig)))));
             if (opts.conteudoIgual && (await opts.conteudoIgual(tipo, res.conteudo))) { res.semMudancaTotal = true; return res; }
 
             if (tipo === 'agendamentos') {
